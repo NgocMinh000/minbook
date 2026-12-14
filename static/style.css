@@ -248,6 +248,8 @@ input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px;
 button svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 button:has(svg) { display: inline-flex; align-items: center; gap: 8px; }
 #copy-prompt { position: relative; overflow: hidden; }
+#copy-page.done { background: var(--accent-soft); border-color: transparent; color: var(--accent-ink); }
+#copy-page.done span::after { content: " ✓"; }
 #copy-prompt.done { background: var(--accent); border-color: var(--accent); }
 #copy-prompt.done span::after { content: " ✓"; }
 #copy-prompt::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.22) 50%, transparent 70%); transform: translateX(-100%); }
@@ -324,6 +326,14 @@ button:has(svg) { display: inline-flex; align-items: center; gap: 8px; }
 .para.fig.broken img { display: none; }
 .para.fig.broken::after { content: "Không tải được hình này"; color: var(--muted-2); font-size: 0.85rem; }
 @media (prefers-color-scheme: dark) { .para.fig img { filter: brightness(0.92); } }
+/* Dòng của bảng: nền nhạt, chữ gọn, liền nhau như một khối */
+.para.tbl { margin: 0 18px; padding: 8px 14px; border-radius: 0; background: var(--soft); border-bottom: 1px solid var(--line-soft); }
+.para.tbl:hover { background: var(--soft-2); }
+.para.tbl.selected { background: var(--accent-soft); }
+.para.tbl .orig, .para.tbl .trans { font: 400 0.88rem/1.5 var(--sans); font-variant-numeric: tabular-nums; }
+.para.tbl .trans:not(.empty) { border-left: 0 !important; padding-left: 0 !important; margin-left: 0 !important; }
+.para:not(.tbl) + .para.tbl { border-top-left-radius: 12px; border-top-right-radius: 12px; margin-top: 8px; }
+.para.tbl:has(+ .para:not(.tbl)), .para.tbl:last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; border-bottom: 0; margin-bottom: 8px; }
 /* Chú thích hình và bảng: căn giữa như hình, bản gốc trên, bản dịch ngay dưới */
 .para.cap { grid-template-columns: 1fr; gap: 4px; justify-items: center; text-align: center; padding: 6px 28px 16px; }
 .para.cap .orig, .para.cap .trans { max-width: 62ch; font-size: calc(var(--reader-size, 1.06rem) * 0.9); line-height: 1.55; }

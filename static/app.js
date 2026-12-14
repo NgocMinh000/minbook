@@ -312,7 +312,7 @@ function renderPage() {
     } else {
       trans = el("div", { class: "trans empty" }, "Chưa dịch");
     }
-    const row = el("div", { class: `para ${p.kind === "h" ? "h" : ""} ${isCaption(paras, i) ? "cap" : ""} ${state.selected.has(i) ? "selected" : ""}`, "data-index": i },
+    const row = el("div", { class: `para ${p.kind === "h" ? "h" : ""} ${isCaption(paras, i) ? "cap" : ""} ${p.tbl ? "tbl" : ""} ${state.selected.has(i) ? "selected" : ""}`, "data-index": i },
       el("div", { class: "orig" }, el("span", { class: "num" }, `[${i}]`), p.text),
       trans,
     );
@@ -348,8 +348,7 @@ function updateSelectionInfo() {
 
 // ------------------------------------------------------------------ dịch qua Claude Duet
 
-$("#copy-prompt").addEventListener("click", async () => {
-  const indices = state.selected.size ? [...state.selected].sort((a, b) => a - b) : null;
+async function copyPrompt(indices, btn) {
   let result;
   try {
     result = await api(`/api/books/${state.book.id}/prompt`, jsonBody("POST", { page: state.page, indices }));
@@ -359,19 +358,33 @@ $("#copy-prompt").addEventListener("click", async () => {
   }
   state.lastPrompt = { page: result.page, indices: result.indices };
   const copied = await copyText(result.prompt);
-  const which = result.indices.map((i) => `[${i}]`).join(", ");
+  const which = result.indices.length > 6
+    ? `${result.indices.length} đoạn ([${result.indices[0]}] đến [${result.indices[result.indices.length - 1]}])`
+    : `đoạn ${result.indices.map((i) => `[${i}]`).join(", ")}`;
   if (copied) {
-    const btn = $("#copy-prompt");
     btn.classList.add("done");
     setTimeout(() => btn.classList.remove("done"), 1600);
-    notice(`Đã sao chép lời nhắn dịch đoạn ${which}. Dán vào Claude Duet, rồi sao chép câu trả lời và bấm "Dán bản dịch".`, false, 9000);
+    notice(`Đã sao chép lời nhắn dịch ${which}. Dán vào Claude Duet, rồi sao chép câu trả lời và bấm "Dán bản dịch".`, false, 9000);
   } else {
     await openDialog({
       title: "Lời nhắn để dịch",
-      help: `Trình duyệt không cho sao chép tự động. Hãy chọn hết (Ctrl+A), sao chép (Ctrl+C) rồi dán vào Claude Duet. Đoạn cần dịch: ${which}.`,
+      help: `Trình duyệt không cho sao chép tự động. Hãy chọn hết (Ctrl+A), sao chép (Ctrl+C) rồi dán vào Claude Duet. Cần dịch ${which}.`,
       text: result.prompt, ok: "Xong", readonly: true,
     });
   }
+}
+
+$("#copy-prompt").addEventListener("click", () => {
+  const indices = state.selected.size ? [...state.selected].sort((a, b) => a - b) : null;
+  copyPrompt(indices, $("#copy-prompt"));
+});
+
+// Mọi đoạn chữ trên trang (kể cả đoạn đã dịch), bỏ ảnh, biểu đồ và chữ trong bảng
+const textIndices = () => state.data.paragraphs.map((p, i) => (p.kind === "img" || p.tbl ? -1 : i)).filter((i) => i >= 0);
+$("#copy-page").addEventListener("click", () => {
+  const indices = textIndices();
+  if (!indices.length) { notice("Trang này không có đoạn chữ nào ngoài ảnh và bảng.", true); return; }
+  copyPrompt(indices, $("#copy-page"));
 });
 
 $("#paste-reply").addEventListener("click", async () => {

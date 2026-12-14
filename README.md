@@ -55,7 +55,7 @@ MinBook không có đăng nhập, nên chỉ mở `--host 0.0.0.0` trong mạng 
 
 1. Mở sách, vào **Cài đặt & thuật ngữ** để điền chuyên ngành (vd. "Học máy", "Luật quốc tế", "Y học tim mạch") và văn phong mong muốn.
 2. Chọn các đoạn cần dịch, hoặc không chọn gì để dịch mọi đoạn chưa dịch trên trang.
-3. Bấm **Sao chép để dịch**, dán vào Claude Duet và gửi.
+3. Bấm **Sao chép để dịch** (các đoạn đã chọn, hoặc các đoạn chưa dịch), hay **Sao chép cả trang** (mọi đoạn chữ trên trang, bỏ ảnh, biểu đồ và chữ trong bảng), rồi dán vào Claude Duet và gửi.
 4. Sao chép câu trả lời của Claude, quay lại MinBook, bấm **Dán bản dịch**, dán vào và bấm **Lưu bản dịch**.
 
 Mẹo: dịch theo thứ tự trang để lời nhắn luôn có bản dịch của trang trước làm ngữ cảnh, và bảng thuật ngữ được bổ sung dần.
@@ -80,6 +80,7 @@ Thư viện có bìa sách màu (mỗi cuốn một màu cố định), thanh ti
 - PDF scan (chỉ có ảnh, không có lớp chữ) chưa có OCR: vẫn xem được bằng *Ảnh trang gốc* nhưng không có đoạn để chọn và dịch.
 - PDF nhiều cột, có bảng hoặc chú thích phức tạp có thể bị ghép đoạn chưa chuẩn.
 - Thứ tự đọc của PDF theo thứ tự chữ trong file.
+- Bảng trong PDF chỉ được nhận ra khi có đường kẻ (từ 3 đường ngang cùng độ dài, hoặc có đường dọc). Bảng không kẻ được coi như chữ thường.
 - Sách tải lên trước khi có tính năng hình cần xoá và tải lại để hiện ảnh, biểu đồ.
 - Biểu đồ vẽ quá dày đặc hoặc lẫn với nền trang có thể không được tách thành hình; khi đó dùng *Ảnh trang gốc*.
 

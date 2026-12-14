@@ -139,8 +139,11 @@ def _geometry_to_paragraphs(lines: list[dict]) -> list[Paragraph]:
                 text = text[:-1] + nxt if re.search(r"\w-$", text) and nxt[:1].islower() else text + " " + nxt
             # _top/_left/_right: vị trí dòng đầu, dùng để chèn hình vào đúng chỗ rồi bỏ đi
             kind = "h" if body_h and first[0]["size"] > 1.15 * body_h and len(text) < 200 else "p"
-            paragraphs.append({"text": text.strip(), "kind": kind,
-                               "_top": first[0]["top"], "_left": first[0]["left"], "_right": first[0]["right"]})
+            para = {"text": text.strip(), "kind": kind,
+                    "_top": first[0]["top"], "_left": first[0]["left"], "_right": first[0]["right"]}
+            if first[0].get("tbl"):
+                para["tbl"] = True  # chữ trong bảng
+            paragraphs.append(para)
             buf.clear()
             first.clear()
 
@@ -154,7 +157,9 @@ def _geometry_to_paragraphs(lines: list[dict]) -> list[Paragraph]:
             prev_short = prev["right"] < max_right - 0.2 * width and prev["text"].endswith(_END_PUNCT)
             # Cỡ chữ đổi giữa chữ tiêu đề và chữ thân bài
             size_change = bool(body_h) and (prev["size"] > 1.15 * body_h) != (line["size"] > 1.15 * body_h)
-            if new_column or big_gap or indented or prev_short or size_change:
+            # Bảng: mỗi dòng của bảng là một đoạn, không ghép với chữ ngoài bảng
+            in_table = bool(line.get("tbl")) or bool(prev.get("tbl"))
+            if new_column or big_gap or indented or prev_short or size_change or in_table:
                 flush()
         if not buf:
             first.append(line)
@@ -263,6 +268,57 @@ def _pdf_figures(page, lines: list[dict]) -> tuple[list[list[float]], list[dict]
     return figures, rest
 
 
+def _pdf_tables(page, lines: list[dict], figures: list[list[float]]) -> list[list[float]]:
+    """Tìm bảng kẻ ô trên trang PDF và đánh dấu các dòng chữ nằm trong bảng (line["tbl"] = True).
+
+    Bảng là nhóm từ 3 đường kẻ ngang trở lên cùng độ dài, hoặc 2 đường ngang có thêm đường dọc,
+    nằm ngoài các hình đã tìm thấy.
+    """
+    import pypdfium2.raw as pdfium_c
+
+    width, height = page.get_size()
+    hs: list[list[float]] = []
+    vs: list[list[float]] = []
+    for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_PATH]):
+        box = list(obj.get_bounds())
+        w, h = box[2] - box[0], box[3] - box[1]
+        if any(_overlap(f, box, 2) for f in figures) or w >= 0.8 * width and h >= 0.8 * height:
+            continue
+        if h < 2.5 and w >= 100:
+            hs.append(box)
+        elif w < 2.5 and h >= 8:
+            vs.append(box)
+
+    groups: list[list[list[float]]] = []
+    for r in sorted(hs, key=lambda b: -b[3]):
+        for g in groups:
+            last = g[-1]
+            if abs(last[0] - r[0]) <= 8 and abs(last[2] - r[2]) <= 8 and last[1] - r[3] <= 0.3 * height:
+                g.append(r)
+                break
+        else:
+            groups.append([r])
+
+    tables: list[list[float]] = []
+    for g in groups:
+        if len(g) < 2:
+            continue
+        box = [min(r[0] for r in g), min(r[1] for r in g), max(r[2] for r in g), max(r[3] for r in g)]
+        verticals = sum(1 for v in vs if _overlap(box, v, 3))
+        if len(g) < 3 and verticals < 2:
+            continue
+        if box[3] - box[1] > 0.6 * height and verticals < 2:
+            continue  # đường kẻ đầu trang và cuối trang, không phải bảng
+        inside = [l for l in lines if box[0] - 2 <= (l["left"] + l["right"]) / 2 <= box[2] + 2
+                  and box[1] < (l["top"] + l["bottom"]) / 2 < box[3]]
+        if not inside:
+            continue
+        for l in inside:
+            l["tbl"] = True
+        tables.append(box)
+    return tables
+
+
 def _place_figures(paragraphs: list[Paragraph], figures: list[list[float]]) -> list[Paragraph]:
     """Chèn hình vào giữa các đoạn theo vị trí trên trang (từ trên xuống, cùng cột)."""
     out = list(paragraphs)
@@ -296,6 +352,10 @@ def load_pdf(path: Path) -> list[dict]:
                 figures, lines = _pdf_figures(page, lines)
             except Exception:  # file lạ: vẫn đọc chữ, chỉ bỏ qua hình
                 figures = []
+            try:
+                _pdf_tables(page, lines, figures)
+            except Exception:
+                pass
             if lines:
                 paragraphs = _geometry_to_paragraphs(lines)
             elif figures:
@@ -368,7 +428,7 @@ def pdf_title(path: Path) -> str | None:
 
 # ---------------------------------------------------------------- EPUB
 
-_BLOCK_TAGS = ["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote", "pre", "dt", "dd", "figcaption", "caption", "td"]
+_BLOCK_TAGS = ["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote", "pre", "dt", "dd", "figcaption", "caption", "td", "th"]
 
 
 def _html_to_paragraphs(html: bytes | str, href: str = "", names: set[str] | None = None) -> list[Paragraph]:
@@ -404,6 +464,8 @@ def _html_to_paragraphs(html: bytes | str, href: str = "", names: set[str] | Non
             # Chú thích hình/bảng: hiện căn giữa giống hình
             if el.name in ("figcaption", "caption") or any("caption" in c.lower() for c in el.get("class") or []):
                 para["cap"] = True
+            elif el.name in ("td", "th") or el.find_parent("table"):
+                para["tbl"] = True  # chữ trong bảng
             out.append(para)
     if not any(p["kind"] != "img" for p in out):
         text = _clean(body.get_text("\n"))

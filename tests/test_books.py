@@ -115,6 +115,11 @@ def test_pdf_figures_are_placed_in_reading_order(tmp_path: Path):
     # Nhãn năm trên biểu đồ thuộc về hình, không thành đoạn để dịch; bảng vẫn là chữ
     assert not any("2021" in t for t in texts)
     assert any("71.2" in t for t in texts)
+    # Chữ trong bảng được đánh dấu, chữ ngoài bảng thì không
+    table_rows = [p for p in paras if p.get("tbl")]
+    assert [p["text"] for p in table_rows] == [
+        "Small baseline model trained only on news text 71.2", "Large model fine-tuned on the domain corpus 88.5"]
+    assert not any(p.get("tbl") for p in paras if "Figure" in p["text"] or "Results" in p["text"])
     assert kinds[0] == "h"
 
 
@@ -154,4 +159,5 @@ def test_epub_captions_are_marked():
     paras = _html_to_paragraphs(html, "OEBPS/ch.xhtml", {"OEBPS/a.png"})
     caps = [p["text"] for p in paras if p.get("cap")]
     assert caps == ["Hình 1. Một con mèo", "Bảng 2: Số liệu", "Figure 3"]
+    assert [p["text"] for p in paras if p.get("tbl")] == ["1"]
     assert not paras[0].get("cap")
