@@ -58,3 +58,17 @@ def test_fold_keeps_length_and_removes_accents():
     s = "Đường Học Máy"
     assert fold(s) == "duong hoc may"
     assert len(fold(s)) == len(s)
+
+
+def test_heading_not_left_at_page_end():
+    from minbook.books import paginate
+
+    chapter = [
+        {"text": "Mở đầu", "kind": "h"},
+        {"text": "a" * 80, "kind": "p"},
+        {"text": "Phần hai", "kind": "h"},
+        {"text": "b" * 80, "kind": "p"},
+    ]
+    pages = paginate([chapter], page_chars=100)
+    assert [p["kind"] for p in pages[0]["paragraphs"]] == ["h", "p"]
+    assert [p["text"] for p in pages[1]["paragraphs"]] == ["Phần hai", "b" * 80]

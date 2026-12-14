@@ -289,7 +289,13 @@ def paginate(chapters: list[list[Paragraph]], page_chars: int) -> list[dict]:
         for para in chapter:
             length = len(para["text"])
             if current and size + length > page_chars:
+                # Không để tiêu đề nằm cuối trang: chuyển nó sang trang sau cùng đoạn kế tiếp
+                carry: list[Paragraph] = []
+                while len(current) > 1 and current[-1]["kind"] == "h":
+                    carry.insert(0, current.pop())
                 push()
+                current = carry
+                size = sum(len(p["text"]) for p in carry)
             current.append(para)
             size += length
     push()
