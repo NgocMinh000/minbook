@@ -64,6 +64,8 @@ Mẹo: dịch theo thứ tự trang để lời nhắn luôn có bản dịch c�
 
 Giao diện dùng màu trung tính ấm, góc bo mềm, chữ có chân cho phần đọc. Phông chữ đi kèm trong `static/fonts/` để chạy không cần mạng: Be Vietnam Pro cho giao diện và Source Serif 4 cho nội dung sách, đều theo giấy phép SIL Open Font License 1.1 (xem các file `OFL-*.txt` cùng thư mục). Giao diện tự chuyển sang nền tối khi máy để chế độ tối.
 
+Thư viện có bìa sách màu (mỗi cuốn một màu cố định), thanh tiến độ số trang đã dịch và nút đọc tiếp. Khi đọc có thanh tiến độ trên cùng, hiệu ứng lật trang nhẹ, nút lật trang ở cuối trang và thông báo nổi. Chuyển động tự tắt khi máy bật chế độ giảm chuyển động.
+
 ## Cấu hình (`.env`)
 
 | Biến | Mặc định | Ý nghĩa |

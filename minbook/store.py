@@ -125,7 +125,10 @@ class Store:
 
     def list_books(self) -> list[dict]:
         with self._lock:
-            rows = self._db.execute("SELECT * FROM books ORDER BY created_at DESC").fetchall()
+            rows = self._db.execute(
+                "SELECT b.*, (SELECT COUNT(DISTINCT t.page) FROM translations t WHERE t.book_id = b.id)"
+                " AS translated_count FROM books b ORDER BY b.created_at DESC"
+            ).fetchall()
         return [self._row(r) for r in rows]
 
     def get_book(self, book_id: str) -> dict | None:

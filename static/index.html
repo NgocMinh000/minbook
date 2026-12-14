@@ -15,19 +15,54 @@
     </a>
     <span id="book-title" class="book-title"></span>
     <span class="spacer"></span>
+    <div class="read-progress hidden" id="read-progress" aria-hidden="true"><span></span></div>
   </header>
 
   <!-- Thư viện -->
   <main id="library-view" class="view">
     <section class="hero">
-      <h1>Đọc từng trang, dịch đúng ngữ cảnh</h1>
-      <p class="muted">Tải sách lên, chọn đoạn cần dịch, sao chép sang Claude Duet rồi dán bản dịch về. Thuật ngữ được giữ thống nhất trong cả cuốn.</p>
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="hero-text">
+        <span class="eyebrow"><span class="dot"></span>Đọc song ngữ cùng Claude Duet</span>
+        <h1>Đọc từng trang, <em>dịch đúng ngữ cảnh</em></h1>
+        <p class="muted">Tải sách lên, chọn đoạn cần dịch, sao chép sang Claude Duet rồi dán bản dịch về. Thuật ngữ được giữ thống nhất trong cả cuốn.</p>
+        <ol class="steps">
+          <li><span>1</span>Tải sách PDF, EPUB hoặc TXT</li>
+          <li><span>2</span>Sao chép đoạn kèm ngữ cảnh</li>
+          <li><span>3</span>Dán bản dịch về trang</li>
+        </ol>
+      </div>
+      <svg class="hero-art" viewBox="0 0 320 240" aria-hidden="true">
+        <ellipse cx="160" cy="214" rx="122" ry="10" class="art-shadow"/>
+        <g class="art-book">
+          <path d="M160 58 C128 40 82 38 44 48 V196 C82 186 128 188 160 206 Z" class="art-page"/>
+          <path d="M160 58 C192 40 238 38 276 48 V196 C238 186 192 188 160 206 Z" class="art-page"/>
+          <path d="M160 58 V206" class="art-spine"/>
+          <g class="art-lines">
+            <path d="M62 74 Q100 66 142 76"/><path d="M62 92 Q100 84 142 94"/><path d="M62 110 Q100 102 128 110"/>
+            <path d="M62 136 Q100 128 142 138"/><path d="M62 154 Q100 146 142 156"/><path d="M62 172 Q96 164 120 170"/>
+          </g>
+          <g class="art-lines accent">
+            <path d="M178 76 Q220 66 258 74"/><path d="M178 94 Q220 84 258 92"/><path d="M178 112 Q208 104 236 108"/>
+          </g>
+          <rect x="182" y="128" width="72" height="48" rx="6" class="art-fig"/>
+          <path d="M194 166 V154 M210 166 V146 M226 166 V150 M242 166 V140" class="art-bars"/>
+        </g>
+        <g class="art-float f1"><circle cx="58" cy="30" r="15" class="art-bubble"/><text x="58" y="35" class="art-glyph">A</text></g>
+        <g class="art-float f2"><circle cx="268" cy="22" r="15" class="art-bubble accent"/><text x="268" y="27" class="art-glyph">Ă</text></g>
+        <path d="M80 26 C120 4 200 2 248 18" class="art-arc"/>
+        <circle cx="296" cy="96" r="4" class="art-spark"/><circle cx="24" cy="120" r="3" class="art-spark sage"/>
+      </svg>
     </section>
-    <section class="card">
+
+    <section class="card upload-card">
       <h2>Thêm sách</h2>
       <form id="upload-form" class="upload">
-        <label>File sách (PDF, EPUB, TXT, MD)
+        <label class="dropzone" id="dropzone">
           <input type="file" name="file" accept=".pdf,.epub,.txt,.md" required>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="dz-title" id="file-name">Kéo thả file vào đây hoặc bấm để chọn</span>
+          <span class="muted small">PDF, EPUB, TXT, MD</span>
         </label>
         <label>Tên sách <input name="title" placeholder="Để trống = lấy từ file"></label>
         <label>Chuyên ngành <input name="domain" placeholder="vd. Y học tim mạch, Luật quốc tế, Học máy"></label>
@@ -38,8 +73,9 @@
         <span id="upload-status" class="muted"></span>
       </form>
     </section>
-    <section class="card">
-      <h2>Thư viện</h2>
+
+    <section class="shelf">
+      <div class="shelf-head"><h2>Thư viện</h2><span id="book-count" class="count-pill hidden"></span></div>
       <ul id="book-list" class="book-list"></ul>
     </section>
   </main>
@@ -54,8 +90,8 @@
         <button id="bookmark" class="icon" title="Đánh dấu trang này">☆</button>
       </div>
       <div class="group">
-        <button id="copy-prompt" class="primary" title="Sao chép đoạn đã chọn (hoặc các đoạn chưa dịch) kèm ngữ cảnh để dán vào Claude Duet">Sao chép để dịch</button>
-        <button id="paste-reply">Dán bản dịch</button>
+        <button id="copy-prompt" class="primary" title="Sao chép đoạn đã chọn (hoặc các đoạn chưa dịch) kèm ngữ cảnh để dán vào Claude Duet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><span>Sao chép để dịch</span></button>
+        <button id="paste-reply"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7.5A2.5 2.5 0 0 0 5 7.5v11A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 16.5 5H15"/><rect x="9" y="3" width="6" height="4" rx="1.5"/><path d="m9.5 14 2 2 3.5-4"/></svg><span>Dán bản dịch</span></button>
         <span id="selection-info" class="muted small"></span>
       </div>
       <div class="group">
@@ -67,16 +103,20 @@
       <span class="spacer"></span>
       <div class="group">
         <input id="search-input" type="search" placeholder="Tìm trong sách…">
-        <button id="open-settings">Cài đặt</button>
+        <button id="open-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Cài đặt</span></button>
       </div>
     </div>
-    <div id="notice" class="notice hidden"></div>
     <div id="search-results" class="card search-results hidden"></div>
 
     <div id="page-area" class="page-area">
       <div id="image-pane" class="image-pane hidden"><img id="page-image" alt="Trang gốc"></div>
       <div id="paragraphs" class="paragraphs"></div>
     </div>
+    <nav class="page-nav" aria-label="Lật trang">
+      <button id="prev-bottom" class="nav-btn"><span aria-hidden="true">‹</span> Trang trước</button>
+      <span id="page-nav-label" class="muted small"></span>
+      <button id="next-bottom" class="nav-btn">Trang sau <span aria-hidden="true">›</span></button>
+    </nav>
     <p class="muted small hint">Bấm vào đoạn để chọn, Shift + bấm để chọn liền nhiều đoạn. Bấm đúp vào bản dịch để sửa. Phím ← → để lật trang.</p>
   </main>
 
@@ -123,6 +163,8 @@
     <hr>
     <button id="delete-book" class="danger">Xóa sách này</button>
   </aside>
+
+  <div id="notice" class="notice hidden" role="status" aria-live="polite"></div>
 
   <script src="/app.js"></script>
 </body>

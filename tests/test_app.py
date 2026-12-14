@@ -70,6 +70,9 @@ def test_paste_reply_saves_translations_and_terms(client: TestClient):
     assert res["missing"] == [3]
     assert {t["source"] for t in res["new_terms"]} == {"gradient descent", "learning rate"}
 
+    listed = next(b for b in client.get("/api/books").json() if b["id"] == bid)
+    assert listed["translated_count"] == 1
+
     page = client.get(f"/api/books/{bid}/pages/1").json()
     assert page["paragraphs"][1]["translation"] == "Hạ gradient cực tiểu hóa hàm mất mát."
     assert page["paragraphs"][1]["stale"] is False
