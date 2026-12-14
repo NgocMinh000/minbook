@@ -185,6 +185,8 @@ class Store:
         hits = []
         for page in self.pages(book_id):
             for i, para in enumerate(page["paragraphs"]):
+                if para.get("kind") == "img":
+                    continue
                 folded = fold(para["text"])
                 pos = folded.find(needle)
                 if pos < 0:

@@ -44,6 +44,8 @@ class PromptRequest:
 
 
 def _para(p: dict) -> str:
+    if p.get("kind") == "img":
+        return "[Hình" + (f": {p['text']}" if p.get("text") else "") + "]"
     return ("# " if p.get("kind") == "h" else "") + p["text"]
 
 
@@ -75,6 +77,9 @@ def build_prompt(req: PromptRequest) -> str:
                 out.append(f"  (Đã dịch: {req.prev_translations[i]})")
     out.append(f"--- Trang {req.page['page']} ---")
     for i, p in enumerate(req.page["paragraphs"]):
+        if p.get("kind") == "img":
+            out.append(_para(p))  # hình không có số vì không cần dịch
+            continue
         out.append(f"[{i}] {_para(p)}")
         if req.page_translations.get(i) and i not in req.indices:
             out.append(f"    (Đã dịch: {req.page_translations[i]})")

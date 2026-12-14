@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import mimetypes
 import shutil
 import tempfile
+import zipfile
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .books import detect_format, load_book, render_pdf_page
+from .books import detect_format, load_book, render_pdf_figure, render_pdf_page
 from .config import Settings, load_settings
 from .prompt import PromptRequest, build_prompt, parse_reply
 from .store import Store, text_key
@@ -162,6 +164,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         png = render_pdf_page(folder / "source.pdf", number, folder / "img" / f"{number}.png")
         return FileResponse(png, media_type="image/png")
 
+    @app.get("/api/books/{book_id}/pages/{number}/figures/{index}")
+    def page_figure(book_id: str, number: int, index: int):
+        """Ảnh của đoạn hình thứ index trên trang: cắt từ PDF, hoặc lấy file ảnh trong EPUB."""
+        book = _book(book_id)
+        page = _page(book_id, number)
+        if not 0 <= index < len(page["paragraphs"]) or page["paragraphs"][index]["kind"] != "img":
+            raise HTTPException(404, "Không có hình này")
+        para = page["paragraphs"][index]
+        folder = store.book_dir(book_id)
+        if book["format"] == "pdf" and para.get("box"):
+            png = render_pdf_figure(folder / "source.pdf", number, para["box"], folder / "fig" / f"{number}-{index}.png")
+            return FileResponse(png, media_type="image/png", headers={"Cache-Control": "max-age=86400"})
+        if book["format"] == "epub" and para.get("src"):
+            with zipfile.ZipFile(folder / "source.epub") as zf:
+                if para["src"] not in zf.namelist():
+                    raise HTTPException(404, "Không thấy file ảnh trong EPUB")
+                data = zf.read(para["src"])
+            media = mimetypes.guess_type(para["src"])[0] or "application/octet-stream"
+            if not media.startswith("image/"):
+                raise HTTPException(404, "File không phải ảnh")
+            return Response(data, media_type=media, headers={"Cache-Control": "max-age=86400"})
+        raise HTTPException(404, "Không có hình này")
+
     @app.get("/api/books/{book_id}/search")
     def search(book_id: str, q: str) -> list[dict]:
         _book(book_id)
@@ -200,14 +225,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         page = _page(book_id, body.page)
         n = len(page["paragraphs"])
         saved = store.translations(book_id, body.page)
+        textual = [i for i, p in enumerate(page["paragraphs"]) if p["kind"] != "img"]
         if body.indices is None:
-            indices = [i for i in range(n) if i not in saved] or list(range(n))
+            indices = [i for i in textual if i not in saved] or textual
         else:
-            indices = sorted(set(body.indices))
+            if any(i < 0 or i >= n for i in body.indices):
+                raise HTTPException(400, "Số đoạn không hợp lệ")
+            indices = sorted(set(body.indices) & set(textual))
         if not indices:
-            raise HTTPException(400, "Trang này không có đoạn nào để dịch")
-        if any(i < 0 or i >= n for i in indices):
-            raise HTTPException(400, "Số đoạn không hợp lệ")
+            raise HTTPException(400, "Trang này không có đoạn chữ nào để dịch")
         prev_page = store.page(book_id, body.page - 1) if body.page > 1 else None
         req = PromptRequest(
             book=book,
@@ -228,7 +254,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         book = _book(book_id)
         page = _page(book_id, body.page)
         n = len(page["paragraphs"])
-        indices = sorted({i for i in body.indices if 0 <= i < n})
+        indices = sorted({i for i in body.indices if 0 <= i < n and page["paragraphs"][i]["kind"] != "img"})
         if not indices:
             raise HTTPException(400, "Không có đoạn nào để nhận bản dịch")
         items, terms = parse_reply(body.text, indices)

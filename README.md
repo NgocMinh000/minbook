@@ -8,6 +8,7 @@ MinBook không gọi API nào. Khi cần dịch, bạn bấm **Sao chép để d
 
 - Đọc **PDF, EPUB, TXT, MD**, hiển thị từng trang, nút trước/sau, nhảy tới trang, phím ← →.
   - PDF giữ nguyên trang gốc; chữ được ghép thành đoạn theo khoảng cách dòng và thụt đầu dòng. Có chế độ **Ảnh trang gốc** để xem trang PDF như bản in, bên cạnh bản dịch.
+  - **Ảnh và biểu đồ** hiện ngay trong trang đọc, đúng chỗ như trong file. Với PDF, MinBook tìm ảnh chụp và biểu đồ vẽ (cột, đường, sơ đồ) rồi cắt đúng vùng đó từ trang, kèm cả nhãn trục. Với EPUB, ảnh giữ đúng thứ tự trong chương. Bấm vào hình để phóng to. Hình không được đưa vào phần cần dịch; chú thích "Hình 1..." vẫn là đoạn chữ để dịch. Bảng trong PDF vẫn hiện dạng chữ.
   - EPUB/TXT/MD được chia trang theo số ký tự (mặc định 2.200), không cắt ngang đoạn, mỗi chương EPUB bắt đầu trang mới.
 - Xem song song bản gốc và bản dịch, hoặc **chỉ xem bản dịch**. Chỉnh cỡ chữ. Tự nhớ trang đang đọc.
 - **Dịch theo ngữ cảnh qua Claude Duet**:
@@ -77,6 +78,8 @@ Giao diện dùng màu trung tính ấm, góc bo mềm, chữ có chân cho ph�
 - PDF scan (chỉ có ảnh, không có lớp chữ) chưa có OCR: vẫn xem được bằng *Ảnh trang gốc* nhưng không có đoạn để chọn và dịch.
 - PDF nhiều cột, có bảng hoặc chú thích phức tạp có thể bị ghép đoạn chưa chuẩn.
 - Thứ tự đọc của PDF theo thứ tự chữ trong file.
+- Sách tải lên trước khi có tính năng hình cần xoá và tải lại để hiện ảnh, biểu đồ.
+- Biểu đồ vẽ quá dày đặc hoặc lẫn với nền trang có thể không được tách thành hình; khi đó dùng *Ảnh trang gốc*.
 
 ## Cấu trúc
 
@@ -105,6 +108,7 @@ python -m pytest -q
 | `POST` | `/api/books` | Tải sách lên (multipart: `file`, `title`, `domain`, `source_lang`, `target_lang`, `style`) |
 | `GET` | `/api/books/{id}/pages/{n}` | Các đoạn của trang kèm bản dịch đã lưu |
 | `GET` | `/api/books/{id}/pages/{n}/image` | Ảnh PNG của trang PDF |
+| `GET` | `/api/books/{id}/pages/{n}/figures/{i}` | Ảnh của hình (đoạn `kind: "img"`) thứ `i` trên trang |
 | `POST` | `/api/books/{id}/prompt` | Soạn lời nhắn dịch (`{"page": n, "indices": [..] }`) |
 | `POST` | `/api/books/{id}/paste` | Lưu câu trả lời đã dán (`{"page", "indices", "text"}`) |
 | `GET/PUT` | `/api/books/{id}/glossary` | Bảng thuật ngữ |

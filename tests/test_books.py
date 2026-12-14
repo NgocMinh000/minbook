@@ -72,3 +72,76 @@ def test_heading_not_left_at_page_end():
     pages = paginate([chapter], page_chars=100)
     assert [p["kind"] for p in pages[0]["paragraphs"]] == ["h", "p"]
     assert [p["text"] for p in pages[1]["paragraphs"]] == ["Phần hai", "b" * 80]
+
+
+def _figure_pdf(tmp_path: Path) -> Path:
+    from tests.samples import make_pdf_raw, text_block
+
+    long = "Language models are evaluated on held-out data so that reported accuracy is honest."
+    chart = [  # biểu đồ cột vẽ bằng nét: trục, các cột, nhãn số
+        "0 0 0 RG 1 w 120 280 m 120 420 l S 120 280 m 480 280 l S",
+        "0.3 0.5 0.7 rg 150 280 40 50 re f 230 280 40 80 re f 310 280 40 110 re f 390 280 40 130 re f",
+        text_block(160, 266, ["2020"], 9), text_block(240, 266, ["2021"], 9),
+        text_block(320, 266, ["2022"], 9), text_block(400, 266, ["2023"], 9),
+    ]
+    table = [  # bảng chỉ có đường kẻ: không phải hình
+        "0 0 0 RG 0.5 w 72 120 m 540 120 l S 72 100 m 540 100 l S 72 80 m 540 80 l S 72 80 m 72 120 l S 540 80 m 540 120 l S",
+        text_block(76, 106, ["Small baseline model trained only on news text 71.2"]),
+        text_block(76, 86, ["Large model fine-tuned on the domain corpus 88.5"]),
+    ]
+    ops = "\n".join([
+        text_block(72, 740, ["Results", ""], 20),
+        text_block(72, 700, [long, "The photo below shows the site.", ""]),
+        text_block(72, 500, ["Figure 1. The field site.", "", long, "Accuracy rose every year.", ""]),
+        *chart,
+        text_block(72, 240, ["Figure 2. Accuracy by year.", ""]),
+        *table,
+    ])
+    return make_pdf_raw(tmp_path / "fig.pdf", [ops], images=[[(150, 530, 300, 130)]])
+
+
+def test_pdf_figures_are_placed_in_reading_order(tmp_path: Path):
+    from minbook.books import load_pdf
+
+    paras = load_pdf(_figure_pdf(tmp_path))[0]["paragraphs"]
+    kinds = [p["kind"] for p in paras]
+    texts = [p["text"] for p in paras]
+    assert kinds.count("img") == 2
+    photo, chart = [i for i, k in enumerate(kinds) if k == "img"]
+    assert texts[photo - 1].endswith("The photo below shows the site.")
+    assert texts[photo + 1] == "Figure 1. The field site."
+    assert texts[chart - 1].endswith("Accuracy rose every year.")
+    assert texts[chart + 1] == "Figure 2. Accuracy by year."
+    # Nhãn năm trên biểu đồ thuộc về hình, không thành đoạn để dịch; bảng vẫn là chữ
+    assert not any("2021" in t for t in texts)
+    assert any("71.2" in t for t in texts)
+    assert kinds[0] == "h"
+
+
+def test_pdf_figure_crop(tmp_path: Path):
+    from PIL import Image
+
+    from minbook.books import load_pdf, render_pdf_figure
+
+    pdf = _figure_pdf(tmp_path)
+    fig = next(p for p in load_pdf(pdf)[0]["paragraphs"] if p["kind"] == "img")
+    out = render_pdf_figure(pdf, 1, fig["box"], tmp_path / "f.png")
+    w, h = Image.open(out).size
+    assert abs(w / h - (fig["box"][2] - fig["box"][0] + 8) / (fig["box"][3] - fig["box"][1] + 8)) < 0.05
+
+
+def test_epub_keeps_images_in_order(tmp_path: Path):
+    import zipfile
+
+    from minbook.books import load_book
+
+    path = make_epub(tmp_path / "b.epub", "Sách", [
+        '<h1>Một</h1><p>Trước hình.</p><p><img src="../img/a.png" alt="Sơ đồ"/></p><p>Sau hình.</p>'
+        '<img src="../img/missing.png"/>',
+    ])
+    with zipfile.ZipFile(path, "a") as zf:
+        zf.writestr("OEBPS/img/a.png", b"\x89PNG fake")
+    pages, _ = load_book(path, "epub", 2000)
+    paras = pages[0]["paragraphs"]
+    assert [p["kind"] for p in paras] == ["h", "p", "img", "p"]
+    assert paras[2] == {"text": "Sơ đồ", "kind": "img", "src": "OEBPS/img/a.png"}

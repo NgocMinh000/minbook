@@ -130,3 +130,38 @@ def test_rejects_unknown_format_and_oversize(client: TestClient):
 def test_static_index_served(client: TestClient):
     res = client.get("/")
     assert res.status_code == 200 and "MinBook" in res.text
+
+
+def test_figures_served_and_not_sent_for_translation(client: TestClient, tmp_path: Path):
+    import zipfile
+
+    from tests.samples import make_epub
+    from tests.test_books import _figure_pdf
+
+    with _figure_pdf(tmp_path).open("rb") as f:
+        book = client.post("/api/books", files={"file": ("fig.pdf", f, "application/pdf")}).json()
+    page = client.get(f"/api/books/{book['id']}/pages/1").json()
+    figs = [i for i, p in enumerate(page["paragraphs"]) if p["kind"] == "img"]
+    assert len(figs) == 2
+    r = client.get(f"/api/books/{book['id']}/pages/1/figures/{figs[0]}")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert client.get(f"/api/books/{book['id']}/pages/1/figures/0").status_code == 404  # đoạn chữ, không phải hình
+
+    res = client.post(f"/api/books/{book['id']}/prompt", json={"page": 1, "indices": None}).json()
+    assert not set(figs) & set(res["indices"])
+    assert "[Hình]" in res["prompt"]
+    only_fig = client.post(f"/api/books/{book['id']}/prompt", json={"page": 1, "indices": [figs[0]]})
+    assert only_fig.status_code == 400
+
+    epub = make_epub(tmp_path / "b.epub", "Sách", ['<p>Chữ.</p><p><img src="../img/a.png" alt="Sơ đồ"/></p>'])
+    with zipfile.ZipFile(epub, "a") as zf:
+        zf.writestr("OEBPS/img/a.png", b"\x89PNG data")
+    with epub.open("rb") as f:
+        ebook = client.post("/api/books", files={"file": ("b.epub", f, "application/epub+zip")}).json()
+    found = [(n, i) for n in range(1, ebook["page_count"] + 1)
+             for i, p in enumerate(client.get(f"/api/books/{ebook['id']}/pages/{n}").json()["paragraphs"])
+             if p["kind"] == "img"]
+    assert len(found) == 1
+    n, i = found[0]
+    r = client.get(f"/api/books/{ebook['id']}/pages/{n}/figures/{i}")
+    assert r.status_code == 200 and r.content == b"\x89PNG data" and r.headers["content-type"] == "image/png"

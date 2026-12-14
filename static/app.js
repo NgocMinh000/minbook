@@ -222,6 +222,18 @@ function renderPage() {
       state.book.format === "pdf" ? "Trang này không có chữ đọc được (có thể là ảnh scan). Bật \"Ảnh trang gốc\" để xem." : "Trang trống.")));
   }
   paras.forEach((p, i) => {
+    if (p.kind === "img") {
+      // Hình (ảnh, biểu đồ) đúng vị trí trong trang; không chọn để dịch
+      const src = `/api/books/${state.book.id}/pages/${state.page}/figures/${i}`;
+      const img = el("img", { src, alt: p.text || "Hình trong sách", loading: "lazy" });
+      if (p.box) img.style.aspectRatio = `${p.box[2] - p.box[0]} / ${p.box[3] - p.box[1]}`;
+      img.addEventListener("error", () => fig.classList.add("broken"));
+      const fig = el("figure", { class: "para fig", "data-figure": i, title: "Bấm để phóng to" }, img);
+      if (p.text) fig.append(el("figcaption", {}, p.text));
+      fig.addEventListener("click", () => fig.classList.toggle("zoomed"));
+      box.append(fig);
+      return;
+    }
     let trans;
     if (p.translation) {
       trans = el("div", { class: "trans" + (p.stale ? " stale" : ""), title: p.stale ? "Cài đặt sách đã đổi sau khi dịch đoạn này" : "Bấm đúp để sửa" }, p.translation);
@@ -257,7 +269,7 @@ function toggleSelect(i, range) {
 
 function updateSelectionInfo() {
   const n = state.selected.size;
-  const untranslated = state.data ? state.data.paragraphs.filter((p) => !p.translation).length : 0;
+  const untranslated = state.data ? state.data.paragraphs.filter((p) => p.kind !== "img" && !p.translation).length : 0;
   $("#selection-info").textContent = n
     ? `Đã chọn ${n} đoạn`
     : (untranslated ? `${untranslated} đoạn chưa dịch` : "Trang đã dịch xong");
@@ -291,7 +303,8 @@ $("#copy-prompt").addEventListener("click", async () => {
 $("#paste-reply").addEventListener("click", async () => {
   const last = state.lastPrompt && state.lastPrompt.page === state.page ? state.lastPrompt : null;
   const indices = last ? last.indices
-    : (state.selected.size ? [...state.selected] : state.data.paragraphs.map((_, i) => i));
+    : (state.selected.size ? [...state.selected]
+      : state.data.paragraphs.map((p, i) => (p.kind === "img" ? -1 : i)).filter((i) => i >= 0));
   let initial = "";
   try { initial = (await navigator.clipboard.readText()) || ""; } catch (_) {}
   await openDialog({

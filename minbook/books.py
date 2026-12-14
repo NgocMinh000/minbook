@@ -1,6 +1,8 @@
 """Đọc sách (PDF, EPUB, TXT/MD) và chia thành các trang gồm nhiều đoạn văn.
 
-Mỗi trang là: {"page": n, "paragraphs": [{"text": "...", "kind": "p" | "h"}]}
+Mỗi trang là: {"page": n, "paragraphs": [{"text": "...", "kind": "p" | "h" | "img"}]}
+- Đoạn "img" là một hình (ảnh, biểu đồ) nằm đúng vị trí trong trang; "text" là chú thích ngắn nếu có.
+  PDF: kèm "box" [trái, dưới, phải, trên] theo tọa độ trang. EPUB: kèm "src" là đường dẫn file ảnh trong EPUB.
 - PDF: giữ nguyên trang gốc; văn bản lấy bằng pdfium, ghép dòng thành đoạn.
 - EPUB/TXT/MD: không có trang cố định nên chia theo số ký tự, không cắt ngang đoạn,
   và mỗi chương EPUB bắt đầu một trang mới.
@@ -19,7 +21,10 @@ from bs4 import BeautifulSoup
 
 SUPPORTED = {".pdf": "pdf", ".epub": "epub", ".txt": "txt", ".md": "txt"}
 
-Paragraph = dict  # {"text": str, "kind": "p" | "h"}
+Paragraph = dict  # {"text": str, "kind": "p" | "h" | "img", ...}
+
+# Một hình được tính như ngần này ký tự khi chia trang EPUB/TXT
+IMAGE_WEIGHT = 500
 
 
 def detect_format(filename: str) -> str:
@@ -95,8 +100,20 @@ def _pdf_lines(textpage) -> list[dict]:
             last["right"] = right
             last["top"] = max(last["top"], top)
             continue
-        lines.append({"text": text, "left": left, "right": right, "bottom": bottom, "top": top})
+        lines.append({"text": text, "left": left, "right": right, "bottom": bottom, "top": top,
+                      "size": _font_size(textpage, (left + right) / 2, (bottom + top) / 2) or height})
     return lines
+
+
+def _font_size(textpage, x: float, y: float) -> float:
+    """Cỡ chữ tại một điểm trên trang (0 nếu không đọc được)."""
+    try:
+        import pypdfium2.raw as pdfium_c
+
+        index = pdfium_c.FPDFText_GetCharIndexAtPos(textpage.raw, x, y, 3, 3)
+        return float(pdfium_c.FPDFText_GetFontSize(textpage.raw, index)) if index >= 0 else 0.0
+    except Exception:
+        return 0.0
 
 
 def _geometry_to_paragraphs(lines: list[dict]) -> list[Paragraph]:
@@ -108,30 +125,161 @@ def _geometry_to_paragraphs(lines: list[dict]) -> list[Paragraph]:
     max_right = max(l["right"] for l in lines)
     width = max(max_right - min_left, 1)
 
+    sizes = sorted(l["size"] for l in lines)
+    body_h = sizes[len(sizes) // 2] if sizes else 0  # cỡ chữ thân bài
+
     paragraphs: list[Paragraph] = []
     buf: list[str] = []
+    first: list[dict] = []
 
     def flush() -> None:
         if buf:
             text = buf[0]
             for nxt in buf[1:]:
                 text = text[:-1] + nxt if re.search(r"\w-$", text) and nxt[:1].islower() else text + " " + nxt
-            paragraphs.append({"text": text.strip(), "kind": "p"})
+            # _top/_left/_right: vị trí dòng đầu, dùng để chèn hình vào đúng chỗ rồi bỏ đi
+            kind = "h" if body_h and first[0]["size"] > 1.15 * body_h and len(text) < 200 else "p"
+            paragraphs.append({"text": text.strip(), "kind": kind,
+                               "_top": first[0]["top"], "_left": first[0]["left"], "_right": first[0]["right"]})
             buf.clear()
+            first.clear()
 
     for i, line in enumerate(lines):
         if buf:
             prev = lines[i - 1]
             gap = prev["bottom"] - line["bottom"]
             new_column = gap <= 0 or abs(line["left"] - prev["left"]) > 0.3 * width
-            big_gap = pitch and gap > 1.45 * pitch
+            big_gap = pitch and gap > 1.3 * pitch
             indented = line["left"] - min_left > 0.03 * width and prev["left"] - min_left <= 0.03 * width
             prev_short = prev["right"] < max_right - 0.2 * width and prev["text"].endswith(_END_PUNCT)
-            if new_column or big_gap or indented or prev_short:
+            # Cỡ chữ đổi giữa chữ tiêu đề và chữ thân bài
+            size_change = bool(body_h) and (prev["size"] > 1.15 * body_h) != (line["size"] > 1.15 * body_h)
+            if new_column or big_gap or indented or prev_short or size_change:
                 flush()
+        if not buf:
+            first.append(line)
         buf.append(line["text"])
     flush()
     return paragraphs
+
+
+_CAPTION = re.compile(r"^\s*(Hình|Hinh|Biểu đồ|Bảng|Figure|Fig\.|Table|Chart|Abb\.|Tabelle|Рис|图|表)\s*[\dIVX]", re.I)
+
+
+def _overlap(a: list[float], b: list[float], pad: float = 0) -> bool:
+    return a[0] - pad < b[2] and b[0] - pad < a[2] and a[1] - pad < b[3] and b[1] - pad < a[3]
+
+
+def _union(a: list[float], b: list[float]) -> list[float]:
+    return [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
+
+
+def _merge_boxes(boxes: list[list[float]], pad: float) -> list[list[float]]:
+    boxes = [list(b) for b in boxes]
+    merged = True
+    while merged:
+        merged = False
+        out: list[list[float]] = []
+        for b in boxes:
+            for o in out:
+                if _overlap(o, b, pad):
+                    o[:] = _union(o, b)
+                    merged = True
+                    break
+            else:
+                out.append(b)
+        boxes = out
+    return boxes
+
+
+def _pdf_figures(page, lines: list[dict]) -> tuple[list[list[float]], list[dict]]:
+    """Tìm vùng hình (ảnh nhúng, biểu đồ vẽ bằng nét) trên trang PDF.
+
+    Trả về (các vùng hình [trái, dưới, phải, trên], các dòng chữ còn lại sau khi bỏ chữ nằm trong hình
+    như nhãn trục, số liệu trên biểu đồ). Bảng kẻ ô và nền trang không bị coi là hình.
+    """
+    import pypdfium2.raw as pdfium_c
+
+    width, height = page.get_size()
+    page_area = width * height
+    images: list[list[float]] = []
+    shapes: list[list[float]] = []
+    rules: list[list[float]] = []
+    for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_PATH]):
+        left, bottom, right, top = obj.get_bounds()
+        w, h = right - left, top - bottom
+        if w * h > 0.85 * page_area:
+            continue  # nền cả trang
+        if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE:
+            if w >= 24 and h >= 24:
+                images.append([left, bottom, right, top])
+        elif w < 2.5 or h < 2.5:
+            if w < 0.8 * width and h < 0.8 * height:  # bỏ khung viền quanh cả trang
+                rules.append([left, bottom, right, top])  # đường kẻ: trục, viền bảng, gạch chân
+        else:
+            shapes.append([left, bottom, right, top])
+
+    candidates = [{"box": b, "image": True} for b in _merge_boxes(images, 4)]
+    for cluster in _merge_boxes(shapes, 12):
+        # Gom các đường kẻ chạm vào cụm (trục, lưới của biểu đồ)
+        grown = True
+        while grown:
+            grown = False
+            for r in rules:
+                if _overlap(cluster, r, 3) and _union(cluster, r) != cluster:
+                    cluster = _union(cluster, r)
+                    grown = True
+        candidates.append({"box": cluster, "image": False})
+
+    figures: list[list[float]] = []
+    used: set[int] = set()
+    for cand in candidates:
+        box = cand["box"]
+        if not cand["image"]:
+            w, h = box[2] - box[0], box[3] - box[1]
+            if w < 40 or h < 30 or w * h < 0.006 * page_area:
+                continue
+        # Chữ ngắn nằm trong hoặc sát hình (nhãn, số liệu) thuộc về hình; chú thích "Hình 1..." thì giữ lại để dịch
+        def short_label(l: dict) -> bool:
+            # Nhãn của hình: ngắn, không rộng hơn hình, không phải chú thích "Hình 1..." (để còn dịch)
+            return (len(l["text"]) <= 60 and l["right"] - l["left"] <= box[2] - box[0] + 20
+                    and not _CAPTION.match(l["text"]))
+
+        inside = [i for i, l in enumerate(lines) if i not in used and short_label(l)
+                  and _overlap(box, [l["left"], l["bottom"], l["right"], l["top"]], 0)]
+        near = [i for i, l in enumerate(lines) if i not in used and i not in inside and short_label(l)
+                and _overlap(box, [l["left"], l["bottom"], l["right"], l["top"]], 14)]
+        absorbed = inside + near
+        chars = sum(len(lines[i]["text"]) for i in absorbed)
+        if chars > 400:
+            continue  # nhiều chữ: là bảng hoặc ảnh nền sau văn bản, giữ chữ để đọc và dịch
+        for i in absorbed:
+            l = lines[i]
+            box = _union(box, [l["left"], l["bottom"], l["right"], l["top"]])
+            used.add(i)
+        figures.append(box)
+    figures = _merge_boxes(figures, 2)
+    rest = [l for i, l in enumerate(lines) if i not in used]
+    return figures, rest
+
+
+def _place_figures(paragraphs: list[Paragraph], figures: list[list[float]]) -> list[Paragraph]:
+    """Chèn hình vào giữa các đoạn theo vị trí trên trang (từ trên xuống, cùng cột)."""
+    out = list(paragraphs)
+    for box in sorted(figures, key=lambda b: -b[3]):
+        fig = {"text": "", "kind": "img", "box": [round(v, 2) for v in box], "_top": box[3]}
+        same_column = [i for i, p in enumerate(out)
+                       if p.get("_left") is not None and p["_left"] < box[2] and box[0] < p["_right"]]
+        pool = same_column or [i for i, p in enumerate(out) if p.get("_left") is not None]
+        at = next((i for i in pool if out[i]["_top"] < box[3] - 1), None)
+        if at is None:
+            # Hình nằm dưới mọi đoạn trong cột: đặt sau đoạn cuối của cột đó
+            at = (pool[-1] + 1) if pool else len(out)
+        out.insert(at, fig)
+    for p in out:
+        for k in ("_top", "_left", "_right"):
+            p.pop(k, None)
+    return out
 
 
 def load_pdf(path: Path) -> list[dict]:
@@ -144,16 +292,47 @@ def load_pdf(path: Path) -> list[dict]:
             page = pdf[i]
             textpage = page.get_textpage()
             lines = _pdf_lines(textpage)
+            try:
+                figures, lines = _pdf_figures(page, lines)
+            except Exception:  # file lạ: vẫn đọc chữ, chỉ bỏ qua hình
+                figures = []
             if lines:
                 paragraphs = _geometry_to_paragraphs(lines)
+            elif figures:
+                paragraphs = []
             else:
                 paragraphs = _lines_to_paragraphs(textpage.get_text_range())
+            paragraphs = _place_figures(paragraphs, figures)
             textpage.close()
             page.close()
             pages.append({"page": i + 1, "paragraphs": paragraphs})
     finally:
         pdf.close()
     return pages
+
+
+def render_pdf_figure(path: Path, page_number: int, box: list[float], out: Path, scale: float = 2.5) -> Path:
+    """Cắt vùng hình từ trang PDF ra PNG (có cache trên đĩa)."""
+    if out.is_file():
+        return out
+    import pypdfium2 as pdfium
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    pdf = pdfium.PdfDocument(str(path))
+    try:
+        page = pdf[page_number - 1]
+        width, height = page.get_size()
+        pad = 4
+        left, bottom, right, top = box
+        crop = (max(0, left - pad), max(0, bottom - pad), max(0, width - right - pad), max(0, height - top - pad))
+        image = page.render(scale=scale, crop=crop).to_pil()
+        tmp = out.with_suffix(".tmp.png")
+        image.save(tmp, format="PNG", optimize=True)
+        tmp.replace(out)
+        page.close()
+    finally:
+        pdf.close()
+    return out
 
 
 def render_pdf_page(path: Path, page_number: int, out: Path, scale: float = 1.6) -> Path:
@@ -192,13 +371,27 @@ def pdf_title(path: Path) -> str | None:
 _BLOCK_TAGS = ["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote", "pre", "dt", "dd", "figcaption", "td"]
 
 
-def _html_to_paragraphs(html: bytes | str) -> list[Paragraph]:
+def _html_to_paragraphs(html: bytes | str, href: str = "", names: set[str] | None = None) -> list[Paragraph]:
+    """Lấy các khối chữ và hình theo đúng thứ tự trong chương EPUB.
+
+    href là đường dẫn của chương trong EPUB, names là danh sách file trong EPUB: dùng để tìm file ảnh.
+    """
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "head"]):
         tag.decompose()
     body = soup.body or soup
     out: list[Paragraph] = []
-    for el in body.find_all(_BLOCK_TAGS):
+    seen_src: set[str] = set()
+    for el in body.find_all(_BLOCK_TAGS + ["img", "image"]):
+        if el.name in ("img", "image"):
+            raw = el.get("src") or el.get("xlink:href") or el.get("href") or ""
+            if not raw or raw.startswith(("http:", "https:", "data:")) or names is None:
+                continue
+            src = posixpath.normpath(posixpath.join(posixpath.dirname(href), unquote(raw.split("#")[0])))
+            if src in names and src not in seen_src:
+                seen_src.add(src)
+                out.append({"text": _clean(el.get("alt") or ""), "kind": "img", "src": src})
+            continue
         # Bỏ qua phần tử nằm trong một khối khác đã được lấy (vd. <p> trong <li>)
         if el.find_parent(_BLOCK_TAGS):
             continue
@@ -208,9 +401,9 @@ def _html_to_paragraphs(html: bytes | str) -> list[Paragraph]:
             text = _clean(el.get_text(" "))
         if text:
             out.append({"text": text, "kind": "h" if el.name.startswith("h") and len(el.name) == 2 else "p"})
-    if not out:
+    if not any(p["kind"] != "img" for p in out):
         text = _clean(body.get_text("\n"))
-        out = [{"text": t, "kind": "p"} for t in re.split(r"\n\s*\n", text) if t.strip()]
+        out += [{"text": t, "kind": "p"} for t in re.split(r"\n\s*\n", text) if t.strip()]
     return out
 
 
@@ -242,7 +435,7 @@ def load_epub(path: Path) -> tuple[list[list[Paragraph]], str | None]:
             href = posixpath.normpath(posixpath.join(opf_dir, unquote(item["href"])))
             if href not in names:
                 continue
-            paras = _html_to_paragraphs(zf.read(href))
+            paras = _html_to_paragraphs(zf.read(href), href, names)
             if paras:
                 chapters.append(paras)
     return chapters, title
@@ -287,7 +480,7 @@ def paginate(chapters: list[list[Paragraph]], page_chars: int) -> list[dict]:
     for chapter in chapters:
         push()  # mỗi chương bắt đầu trang mới
         for para in chapter:
-            length = len(para["text"])
+            length = IMAGE_WEIGHT if para["kind"] == "img" else len(para["text"])
             if current and size + length > page_chars:
                 # Không để tiêu đề nằm cuối trang: chuyển nó sang trang sau cùng đoạn kế tiếp
                 carry: list[Paragraph] = []
@@ -295,7 +488,7 @@ def paginate(chapters: list[list[Paragraph]], page_chars: int) -> list[dict]:
                     carry.insert(0, current.pop())
                 push()
                 current = carry
-                size = sum(len(p["text"]) for p in carry)
+                size = sum(IMAGE_WEIGHT if p["kind"] == "img" else len(p["text"]) for p in carry)
             current.append(para)
             size += length
     push()
