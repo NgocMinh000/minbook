@@ -59,6 +59,10 @@ MinBook không có đăng nhập, nên chỉ mở `--host 0.0.0.0` trong mạng 
 
 Mẹo: dịch theo thứ tự trang để lời nhắn luôn có bản dịch của trang trước làm ngữ cảnh, và bảng thuật ngữ được bổ sung dần.
 
+## Giao diện và phông chữ
+
+Giao diện dùng màu trung tính ấm, góc bo mềm, chữ có chân cho phần đọc. Phông chữ đi kèm trong `static/fonts/` để chạy không cần mạng: Be Vietnam Pro cho giao diện và Source Serif 4 cho nội dung sách, đều theo giấy phép SIL Open Font License 1.1 (xem các file `OFL-*.txt` cùng thư mục). Giao diện tự chuyển sang nền tối khi máy để chế độ tối.
+
 ## Cấu hình (`.env`)
 
 | Biến | Mặc định | Ý nghĩa |

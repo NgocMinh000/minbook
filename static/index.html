@@ -4,18 +4,25 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MinBook</title>
+  <link rel="stylesheet" href="/fonts.css">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <header class="topbar">
-    <a href="#/" class="brand">MinBook</a>
+    <a href="#/" class="brand" title="Về thư viện">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5c2.6-1 5.3-1 8 .6 2.7-1.6 5.4-1.6 8-.6v13c-2.6-1-5.3-1-8 .6-2.7-1.6-5.4-1.6-8-.6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 6.1v13" stroke="currentColor" stroke-width="1.6"/></svg>
+      <span>MinBook</span>
+    </a>
     <span id="book-title" class="book-title"></span>
     <span class="spacer"></span>
-    
   </header>
 
   <!-- Thư viện -->
   <main id="library-view" class="view">
+    <section class="hero">
+      <h1>Đọc từng trang, dịch đúng ngữ cảnh</h1>
+      <p class="muted">Tải sách lên, chọn đoạn cần dịch, sao chép sang Claude Duet rồi dán bản dịch về. Thuật ngữ được giữ thống nhất trong cả cuốn.</p>
+    </section>
     <section class="card">
       <h2>Thêm sách</h2>
       <form id="upload-form" class="upload">
@@ -27,7 +34,7 @@
         <label>Ngôn ngữ gốc <input name="source_lang" placeholder="tự nhận diện"></label>
         <label>Dịch sang <input name="target_lang" value="Tiếng Việt"></label>
         <label class="wide">Văn phong <input name="style" placeholder="vd. học thuật, giữ thuật ngữ gốc trong ngoặc ở lần đầu"></label>
-        <button type="submit">Tải lên</button>
+        <button type="submit" class="primary">Tải lên</button>
         <span id="upload-status" class="muted"></span>
       </form>
     </section>
@@ -40,22 +47,28 @@
   <!-- Trình đọc -->
   <main id="reader-view" class="view hidden">
     <div class="toolbar">
-      <button id="prev" title="Trang trước (←)">‹ Trước</button>
-      <span>Trang <input id="page-input" type="number" min="1"> / <span id="page-count">?</span></span>
-      <button id="next" title="Trang sau (→)">Sau ›</button>
-      <button id="bookmark" title="Đánh dấu trang này">☆</button>
-      <span class="sep"></span>
-      <button id="copy-prompt" class="primary" title="Sao chép đoạn đã chọn (hoặc các đoạn chưa dịch) kèm ngữ cảnh để dán vào Claude Duet">Sao chép để dịch</button>
-      <button id="paste-reply">Dán bản dịch</button>
-      <span id="selection-info" class="muted small"></span>
-      <span class="sep"></span>
-      <label class="small"><input type="checkbox" id="show-image"> Ảnh trang gốc</label>
-      <label class="small"><input type="checkbox" id="hide-original"> Chỉ xem bản dịch</label>
-      <button id="font-down" title="Chữ nhỏ hơn">A−</button>
-      <button id="font-up" title="Chữ lớn hơn">A+</button>
+      <div class="group">
+        <button id="prev" class="icon" title="Trang trước (←)" aria-label="Trang trước">‹</button>
+        <span class="pager">Trang <input id="page-input" type="number" min="1"> / <span id="page-count">?</span></span>
+        <button id="next" class="icon" title="Trang sau (→)" aria-label="Trang sau">›</button>
+        <button id="bookmark" class="icon" title="Đánh dấu trang này">☆</button>
+      </div>
+      <div class="group">
+        <button id="copy-prompt" class="primary" title="Sao chép đoạn đã chọn (hoặc các đoạn chưa dịch) kèm ngữ cảnh để dán vào Claude Duet">Sao chép để dịch</button>
+        <button id="paste-reply">Dán bản dịch</button>
+        <span id="selection-info" class="muted small"></span>
+      </div>
+      <div class="group">
+        <label class="chip"><input type="checkbox" id="show-image"> Ảnh trang gốc</label>
+        <label class="chip"><input type="checkbox" id="hide-original"> Chỉ bản dịch</label>
+        <button id="font-down" class="icon" title="Chữ nhỏ hơn">A−</button>
+        <button id="font-up" class="icon" title="Chữ lớn hơn">A+</button>
+      </div>
       <span class="spacer"></span>
-      <input id="search-input" type="search" placeholder="Tìm trong sách…">
-      <button id="open-settings">Cài đặt &amp; thuật ngữ</button>
+      <div class="group">
+        <input id="search-input" type="search" placeholder="Tìm trong sách…">
+        <button id="open-settings">Cài đặt</button>
+      </div>
     </div>
     <div id="notice" class="notice hidden"></div>
     <div id="search-results" class="card search-results hidden"></div>
@@ -84,7 +97,7 @@
 
   <!-- Bảng cài đặt -->
   <aside id="settings-panel" class="panel hidden">
-    <div class="row"><h2>Cài đặt sách</h2><span class="spacer"></span><button id="close-settings">Đóng</button></div>
+    <div class="row panel-head"><h2>Cài đặt sách</h2><span class="spacer"></span><button id="close-settings" class="icon" aria-label="Đóng">×</button></div>
     <form id="settings-form" class="settings">
       <label>Tên sách <input name="title"></label>
       <label>Chuyên ngành <input name="domain"></label>
@@ -92,7 +105,7 @@
       <label>Dịch sang <input name="target_lang"></label>
       <label>Văn phong <textarea name="style" rows="2"></textarea></label>
       <p class="muted small">Đổi chuyên ngành hoặc ngôn ngữ đích sẽ đánh dấu bản dịch đã lưu là "cần dịch lại".</p>
-      <button type="submit">Lưu cài đặt</button>
+      <button type="submit" class="primary">Lưu cài đặt</button>
     </form>
     <h2>Dấu trang</h2>
     <ul id="bookmark-list" class="bookmark-list"></ul>
@@ -103,9 +116,9 @@
       <tbody id="glossary-body"></tbody>
     </table>
     <div class="row">
-      <button id="add-term">+ Thêm dòng</button>
+      <button id="add-term" class="ghost">+ Thêm dòng</button>
       <span class="spacer"></span>
-      <button id="save-glossary">Lưu thuật ngữ</button>
+      <button id="save-glossary" class="primary">Lưu thuật ngữ</button>
     </div>
     <hr>
     <button id="delete-book" class="danger">Xóa sách này</button>
