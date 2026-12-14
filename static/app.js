@@ -28,6 +28,19 @@ function jsonBody(method, body) {
   return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
+// Chú thích hình/bảng: "Hình 1.", "Bảng 2:", "Figure 3 –"... hoặc dòng ngắn ngay sát một hình
+const CAPTION_RE = /^\s*(Hình|Hinh|Biểu đồ|Bảng|Sơ đồ|Figure|Fig\.|Table|Chart|Plate|Abb\.|Tabelle|Рис\.?|图|表)\s*[\dIVX]+(?:[.\-–]\d+)*\s*(?:[.:\-–—|]|$)/i;
+const CAPTION_START = /^\s*(Hình|Hinh|Biểu đồ|Bảng|Sơ đồ|Figure|Fig\.|Table|Chart|Plate|Abb\.|Tabelle|Рис\.?|图|表)\s*[\dIVX]/i;
+function isCaption(paras, i) {
+  const p = paras[i];
+  if (p.kind !== "p") return false;
+  if (p.cap) return true;
+  if (p.text.length > 320) return false;
+  if (CAPTION_RE.test(p.text)) return true;
+  const nearFig = (paras[i - 1] && paras[i - 1].kind === "img") || (paras[i + 1] && paras[i + 1].kind === "img");
+  return nearFig && CAPTION_START.test(p.text);
+}
+
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -241,7 +254,7 @@ function renderPage() {
     } else {
       trans = el("div", { class: "trans empty" }, "Chưa dịch");
     }
-    const row = el("div", { class: `para ${p.kind === "h" ? "h" : ""} ${state.selected.has(i) ? "selected" : ""}`, "data-index": i },
+    const row = el("div", { class: `para ${p.kind === "h" ? "h" : ""} ${isCaption(paras, i) ? "cap" : ""} ${state.selected.has(i) ? "selected" : ""}`, "data-index": i },
       el("div", { class: "orig" }, el("span", { class: "num" }, `[${i}]`), p.text),
       trans,
     );

@@ -184,6 +184,13 @@ input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px;
 .para.fig.broken img { display: none; }
 .para.fig.broken::after { content: "Không tải được hình này"; color: var(--muted-2); font-size: 0.85rem; }
 @media (prefers-color-scheme: dark) { .para.fig img { filter: brightness(0.92); } }
+/* Chú thích hình và bảng: căn giữa như hình, bản gốc trên, bản dịch ngay dưới */
+.para.cap { grid-template-columns: 1fr; gap: 4px; justify-items: center; text-align: center; padding: 6px 28px 16px; }
+.para.cap .orig, .para.cap .trans { max-width: 62ch; font-size: calc(var(--reader-size, 1.06rem) * 0.9); line-height: 1.55; }
+.para.cap .orig { color: var(--body); }
+.para.cap .trans { color: var(--muted); font-style: italic; }
+.para.cap .trans.empty { padding-top: 0; }
+.para.fig + .para.cap { margin-top: -10px; }
 
 .page-area.image-mode .para, .page-area.translation-only .para { grid-template-columns: 1fr; }
 .page-area.image-mode .orig, .page-area.translation-only .orig { display: none; }

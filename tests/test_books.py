@@ -145,3 +145,13 @@ def test_epub_keeps_images_in_order(tmp_path: Path):
     paras = pages[0]["paragraphs"]
     assert [p["kind"] for p in paras] == ["h", "p", "img", "p"]
     assert paras[2] == {"text": "Sơ đồ", "kind": "img", "src": "OEBPS/img/a.png"}
+
+
+def test_epub_captions_are_marked():
+    from minbook.books import _html_to_paragraphs
+    html = """<body><p>Body text.</p><figure><img src="a.png"/><figcaption>Hình 1. Một con mèo</figcaption></figure>
+    <table><caption>Bảng 2: Số liệu</caption><tr><td>1</td></tr></table><p class="Caption">Figure 3</p></body>"""
+    paras = _html_to_paragraphs(html, "OEBPS/ch.xhtml", {"OEBPS/a.png"})
+    caps = [p["text"] for p in paras if p.get("cap")]
+    assert caps == ["Hình 1. Một con mèo", "Bảng 2: Số liệu", "Figure 3"]
+    assert not paras[0].get("cap")

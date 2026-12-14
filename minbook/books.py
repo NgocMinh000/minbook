@@ -368,7 +368,7 @@ def pdf_title(path: Path) -> str | None:
 
 # ---------------------------------------------------------------- EPUB
 
-_BLOCK_TAGS = ["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote", "pre", "dt", "dd", "figcaption", "td"]
+_BLOCK_TAGS = ["h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote", "pre", "dt", "dd", "figcaption", "caption", "td"]
 
 
 def _html_to_paragraphs(html: bytes | str, href: str = "", names: set[str] | None = None) -> list[Paragraph]:
@@ -400,7 +400,11 @@ def _html_to_paragraphs(html: bytes | str, href: str = "", names: set[str] | Non
         else:
             text = _clean(el.get_text(" "))
         if text:
-            out.append({"text": text, "kind": "h" if el.name.startswith("h") and len(el.name) == 2 else "p"})
+            para: Paragraph = {"text": text, "kind": "h" if el.name.startswith("h") and len(el.name) == 2 else "p"}
+            # Chú thích hình/bảng: hiện căn giữa giống hình
+            if el.name in ("figcaption", "caption") or any("caption" in c.lower() for c in el.get("class") or []):
+                para["cap"] = True
+            out.append(para)
     if not any(p["kind"] != "img" for p in out):
         text = _clean(body.get_text("\n"))
         out += [{"text": t, "kind": "p"} for t in re.split(r"\n\s*\n", text) if t.strip()]
