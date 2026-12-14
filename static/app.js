@@ -1,0 +1,464 @@
+// MinBook: giao diện đọc sách theo trang, dịch bằng cách sao chép sang Claude Duet và dán lại.
+"use strict";
+
+const $ = (sel) => document.querySelector(sel);
+
+const state = {
+  book: null,      // sách đang mở
+  page: 1,
+  data: null,      // dữ liệu trang hiện tại
+  selected: new Set(),
+  lastClicked: null,
+  lastPrompt: null, // {page, indices} của lời nhắn vừa sao chép
+};
+
+// ------------------------------------------------------------------ tiện ích
+
+async function api(path, options = {}) {
+  const res = await fetch(path, options);
+  if (!res.ok) {
+    let msg = `${res.status} ${res.statusText}`;
+    try { const body = await res.json(); if (body.detail) msg = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail); } catch (_) {}
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+function jsonBody(method, body) {
+  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+}
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const c of children) node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return node;
+}
+
+let noticeTimer = null;
+function notice(msg, isError = false, ms = 5000) {
+  const box = $("#notice");
+  box.textContent = msg;
+  box.classList.toggle("error", isError);
+  box.classList.remove("hidden");
+  clearTimeout(noticeTimer);
+  if (ms) noticeTimer = setTimeout(() => box.classList.add("hidden"), ms);
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (_) {
+    // Trình duyệt chặn clipboard (vd. mở qua http bằng địa chỉ IP): thử cách cũ
+    const ta = el("textarea", { style: "position:fixed;left:-9999px" });
+    ta.value = text;
+    document.body.append(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (_) {}
+    ta.remove();
+    return ok;
+  }
+}
+
+// Hộp thoại dùng chung. Trả về nội dung ô chữ nếu bấm nút chính, null nếu đóng.
+function openDialog({ title, help = "", text = "", ok = "OK", readonly = false, onOk = null }) {
+  const dlg = $("#dialog");
+  $("#dialog-title").textContent = title;
+  $("#dialog-help").textContent = help;
+  $("#dialog-status").textContent = "";
+  const ta = $("#dialog-text");
+  ta.value = text;
+  ta.readOnly = readonly;
+  $("#dialog-ok").textContent = ok;
+  return new Promise((resolve) => {
+    const okBtn = $("#dialog-ok");
+    const handler = async (ev) => {
+      ev.preventDefault();
+      if (!onOk) { dlg.close(); resolve(ta.value); return; }
+      okBtn.disabled = true;
+      try {
+        const done = await onOk(ta.value);
+        if (done !== false) { dlg.close(); resolve(ta.value); }
+      } catch (err) {
+        $("#dialog-status").textContent = err.message;
+      } finally {
+        okBtn.disabled = false;
+      }
+    };
+    okBtn.onclick = handler;
+    dlg.onclose = () => { okBtn.onclick = null; resolve(null); };
+    dlg.showModal();
+    if (!readonly) ta.focus(); else ta.select();
+  });
+}
+
+// ------------------------------------------------------------------ định tuyến
+
+function route() {
+  const m = location.hash.match(/^#\/book\/([\w-]+)(?:\/(\d+))?/);
+  if (m) openBook(m[1], m[2] ? Number(m[2]) : null);
+  else showLibrary();
+}
+window.addEventListener("hashchange", route);
+
+// ------------------------------------------------------------------ thư viện
+
+async function showLibrary() {
+  state.book = null;
+  $("#book-title").textContent = "";
+  $("#reader-view").classList.add("hidden");
+  $("#settings-panel").classList.add("hidden");
+  $("#library-view").classList.remove("hidden");
+  const list = $("#book-list");
+  list.replaceChildren();
+  try {
+    const books = await api("/api/books");
+    if (!books.length) list.append(el("li", { class: "muted" }, "Chưa có sách nào. Hãy tải lên một file ở trên."));
+    for (const b of books) {
+      list.append(el("li", {},
+        el("a", { href: `#/book/${b.id}/${b.last_page}` }, b.title),
+        el("span", { class: "muted small" },
+          `${b.format.toUpperCase()} · ${b.page_count} trang · đang đọc trang ${b.last_page}` +
+          (b.settings.domain ? ` · ${b.settings.domain}` : "")),
+      ));
+    }
+  } catch (err) {
+    list.append(el("li", { class: "muted" }, `Lỗi: ${err.message}`));
+  }
+}
+
+$("#upload-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const form = ev.target;
+  const status = $("#upload-status");
+  status.textContent = "Đang đọc sách…";
+  form.querySelector("button").disabled = true;
+  try {
+    const book = await api("/api/books", { method: "POST", body: new FormData(form) });
+    form.reset();
+    form.target_lang.value = "Tiếng Việt";
+    status.textContent = "";
+    location.hash = `#/book/${book.id}/1`;
+  } catch (err) {
+    status.textContent = `Lỗi: ${err.message}`;
+  } finally {
+    form.querySelector("button").disabled = false;
+  }
+});
+
+// ------------------------------------------------------------------ trình đọc
+
+async function openBook(id, page) {
+  $("#library-view").classList.add("hidden");
+  $("#reader-view").classList.remove("hidden");
+  if (!state.book || state.book.id !== id) {
+    try {
+      state.book = await api(`/api/books/${id}`);
+    } catch (err) {
+      notice(err.message, true, 0);
+      return;
+    }
+    $("#book-title").textContent = state.book.title;
+    $("#page-count").textContent = state.book.page_count;
+    $("#page-input").max = state.book.page_count;
+    const isPdf = state.book.format === "pdf";
+    $("#show-image").parentElement.classList.toggle("hidden", !isPdf);
+    $("#show-image").checked = isPdf && localStorage.getItem("minbook.showImage") === "1";
+    $("#search-results").classList.add("hidden");
+    $("#search-input").value = "";
+  }
+  if (!page) page = state.book.last_page || 1;
+  await loadPage(page);
+}
+
+async function loadPage(number, focusIndex = null) {
+  const book = state.book;
+  number = Math.max(1, Math.min(number, book.page_count));
+  try {
+    state.data = await api(`/api/books/${book.id}/pages/${number}`);
+  } catch (err) {
+    notice(err.message, true);
+    return;
+  }
+  if (state.page !== number) state.selected.clear();
+  state.page = number;
+  $("#page-input").value = number;
+  $("#prev").disabled = number <= 1;
+  $("#next").disabled = number >= book.page_count;
+  const wanted = `#/book/${book.id}/${number}`;
+  if (location.hash !== wanted) history.replaceState(null, "", wanted);
+  renderPage();
+  updateBookmarkButton();
+  if (focusIndex !== null) {
+    const node = document.querySelector(`.para[data-index="${focusIndex}"]`);
+    if (node) { node.scrollIntoView({ block: "center" }); node.classList.add("flash"); }
+  } else {
+    window.scrollTo({ top: 0 });
+  }
+  // Lưu vị trí đang đọc (không cần chờ)
+  api(`/api/books/${book.id}`, jsonBody("PATCH", { last_page: number })).catch(() => {});
+  book.last_page = number;
+}
+
+function renderPage() {
+  const area = $("#page-area");
+  const showImage = $("#show-image").checked && state.book.format === "pdf";
+  area.classList.toggle("image-mode", showImage);
+  area.classList.toggle("translation-only", $("#hide-original").checked);
+  $("#image-pane").classList.toggle("hidden", !showImage);
+  if (showImage) $("#page-image").src = `/api/books/${state.book.id}/pages/${state.page}/image`;
+
+  const box = $("#paragraphs");
+  box.replaceChildren();
+  const paras = state.data.paragraphs;
+  if (!paras.length) {
+    box.append(el("div", { class: "para" }, el("div", { class: "muted" },
+      state.book.format === "pdf" ? "Trang này không có chữ đọc được (có thể là ảnh scan). Bật \"Ảnh trang gốc\" để xem." : "Trang trống.")));
+  }
+  paras.forEach((p, i) => {
+    let trans;
+    if (p.translation) {
+      trans = el("div", { class: "trans" + (p.stale ? " stale" : ""), title: p.stale ? "Cài đặt sách đã đổi sau khi dịch đoạn này" : "Bấm đúp để sửa" }, p.translation);
+      trans.addEventListener("dblclick", (ev) => { ev.stopPropagation(); editTranslation(i); });
+    } else {
+      trans = el("div", { class: "trans empty" }, "Chưa dịch");
+    }
+    const row = el("div", { class: `para ${p.kind === "h" ? "h" : ""} ${state.selected.has(i) ? "selected" : ""}`, "data-index": i },
+      el("div", { class: "orig" }, el("span", { class: "num" }, `[${i}]`), p.text),
+      trans,
+    );
+    row.addEventListener("click", (ev) => toggleSelect(i, ev.shiftKey));
+    box.append(row);
+  });
+  updateSelectionInfo();
+}
+
+function toggleSelect(i, range) {
+  if (window.getSelection().toString()) return; // đang bôi đen chữ thì không đổi lựa chọn
+  if (range && state.lastClicked !== null) {
+    const [a, b] = [Math.min(state.lastClicked, i), Math.max(state.lastClicked, i)];
+    for (let k = a; k <= b; k++) state.selected.add(k);
+  } else if (state.selected.has(i)) {
+    state.selected.delete(i);
+  } else {
+    state.selected.add(i);
+  }
+  state.lastClicked = i;
+  document.querySelectorAll(".para[data-index]").forEach((n) =>
+    n.classList.toggle("selected", state.selected.has(Number(n.dataset.index))));
+  updateSelectionInfo();
+}
+
+function updateSelectionInfo() {
+  const n = state.selected.size;
+  const untranslated = state.data ? state.data.paragraphs.filter((p) => !p.translation).length : 0;
+  $("#selection-info").textContent = n
+    ? `Đã chọn ${n} đoạn`
+    : (untranslated ? `${untranslated} đoạn chưa dịch` : "Trang đã dịch xong");
+}
+
+// ------------------------------------------------------------------ dịch qua Claude Duet
+
+$("#copy-prompt").addEventListener("click", async () => {
+  const indices = state.selected.size ? [...state.selected].sort((a, b) => a - b) : null;
+  let result;
+  try {
+    result = await api(`/api/books/${state.book.id}/prompt`, jsonBody("POST", { page: state.page, indices }));
+  } catch (err) {
+    notice(err.message, true);
+    return;
+  }
+  state.lastPrompt = { page: result.page, indices: result.indices };
+  const copied = await copyText(result.prompt);
+  const which = result.indices.map((i) => `[${i}]`).join(", ");
+  if (copied) {
+    notice(`Đã sao chép lời nhắn dịch đoạn ${which}. Dán vào Claude Duet, rồi sao chép câu trả lời và bấm "Dán bản dịch".`, false, 9000);
+  } else {
+    await openDialog({
+      title: "Lời nhắn để dịch",
+      help: `Trình duyệt không cho sao chép tự động. Hãy chọn hết (Ctrl+A), sao chép (Ctrl+C) rồi dán vào Claude Duet. Đoạn cần dịch: ${which}.`,
+      text: result.prompt, ok: "Xong", readonly: true,
+    });
+  }
+});
+
+$("#paste-reply").addEventListener("click", async () => {
+  const last = state.lastPrompt && state.lastPrompt.page === state.page ? state.lastPrompt : null;
+  const indices = last ? last.indices
+    : (state.selected.size ? [...state.selected] : state.data.paragraphs.map((_, i) => i));
+  let initial = "";
+  try { initial = (await navigator.clipboard.readText()) || ""; } catch (_) {}
+  await openDialog({
+    title: "Dán câu trả lời từ Claude Duet",
+    help: "Dán nguyên câu trả lời. MinBook tách theo số [n] ở đầu mỗi đoạn và tự thêm thuật ngữ mới vào bảng thuật ngữ.",
+    text: initial, ok: "Lưu bản dịch",
+    onOk: async (text) => {
+      if (!text.trim()) throw new Error("Chưa có nội dung để lưu");
+      const res = await api(`/api/books/${state.book.id}/paste`, jsonBody("POST", { page: state.page, indices, text }));
+      let msg = `Đã lưu bản dịch ${res.saved.length} đoạn.`;
+      if (res.missing.length) msg += ` Chưa có bản dịch cho đoạn ${res.missing.map((i) => `[${i}]`).join(", ")}.`;
+      if (res.new_terms.length) msg += ` Thêm ${res.new_terms.length} thuật ngữ: ${res.new_terms.map((t) => `${t.source} → ${t.target}`).join("; ")}.`;
+      notice(msg, false, 9000);
+      state.selected.clear();
+      state.lastPrompt = null;
+      await loadPage(state.page);
+      return true;
+    },
+  });
+});
+
+async function editTranslation(i) {
+  const p = state.data.paragraphs[i];
+  await openDialog({
+    title: `Sửa bản dịch đoạn [${i}]`,
+    help: "Để trống rồi lưu để xóa bản dịch của đoạn này.",
+    text: p.translation || "", ok: "Lưu",
+    onOk: async (text) => {
+      await api(`/api/books/${state.book.id}/pages/${state.page}/translations/${i}`, jsonBody("PUT", { translation: text }));
+      await loadPage(state.page);
+      return true;
+    },
+  });
+}
+
+// ------------------------------------------------------------------ điều hướng, hiển thị
+
+$("#prev").addEventListener("click", () => loadPage(state.page - 1));
+$("#next").addEventListener("click", () => loadPage(state.page + 1));
+$("#page-input").addEventListener("change", (ev) => loadPage(Number(ev.target.value) || 1));
+$("#show-image").addEventListener("change", (ev) => { localStorage.setItem("minbook.showImage", ev.target.checked ? "1" : "0"); renderPage(); });
+$("#hide-original").addEventListener("change", renderPage);
+
+function setFont(delta) {
+  const size = Math.max(0.8, Math.min(1.8, (Number(localStorage.getItem("minbook.font")) || 1.02) + delta));
+  localStorage.setItem("minbook.font", size.toFixed(2));
+  document.documentElement.style.setProperty("--reader-size", `${size}rem`);
+}
+$("#font-up").addEventListener("click", () => setFont(0.08));
+$("#font-down").addEventListener("click", () => setFont(-0.08));
+setFont(0);
+
+document.addEventListener("keydown", (ev) => {
+  if (!state.book || $("#dialog").open) return;
+  if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+  if (ev.key === "ArrowLeft" && state.page > 1) loadPage(state.page - 1);
+  if (ev.key === "ArrowRight" && state.page < state.book.page_count) loadPage(state.page + 1);
+  if (ev.key === "Escape") { state.selected.clear(); renderPage(); }
+});
+
+// ------------------------------------------------------------------ tìm kiếm
+
+let searchTimer = null;
+$("#search-input").addEventListener("input", (ev) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => runSearch(ev.target.value), 300);
+});
+
+async function runSearch(q) {
+  const box = $("#search-results");
+  if (q.trim().length < 2) { box.classList.add("hidden"); return; }
+  try {
+    const hits = await api(`/api/books/${state.book.id}/search?q=${encodeURIComponent(q)}`);
+    box.replaceChildren(el("div", { class: "muted small" }, hits.length ? `${hits.length} kết quả${hits.length >= 50 ? " (hiện 50 kết quả đầu)" : ""}` : "Không tìm thấy"));
+    for (const h of hits) {
+      box.append(el("a", { href: "#", onclick: (ev) => { ev.preventDefault(); loadPage(h.page, h.index); } },
+        el("b", {}, `Trang ${h.page}: `), h.snippet));
+    }
+    box.classList.remove("hidden");
+  } catch (err) {
+    notice(err.message, true);
+  }
+}
+
+// ------------------------------------------------------------------ dấu trang
+
+function updateBookmarkButton() {
+  const marked = (state.book.bookmarks || []).some((b) => b.page === state.page);
+  $("#bookmark").textContent = marked ? "★" : "☆";
+  $("#bookmark").title = marked ? "Bỏ dấu trang này" : "Đánh dấu trang này";
+}
+
+$("#bookmark").addEventListener("click", async () => {
+  const marked = (state.book.bookmarks || []).some((b) => b.page === state.page);
+  const url = `/api/books/${state.book.id}/bookmarks/${state.page}`;
+  state.book.bookmarks = marked ? await api(url, { method: "DELETE" }) : await api(url, jsonBody("PUT", { note: "" }));
+  updateBookmarkButton();
+});
+
+// ------------------------------------------------------------------ cài đặt & thuật ngữ
+
+$("#open-settings").addEventListener("click", async () => {
+  const book = state.book;
+  const form = $("#settings-form");
+  form.title.value = book.title;
+  for (const k of ["domain", "source_lang", "target_lang", "style"]) form[k].value = book.settings[k] || "";
+  const list = $("#bookmark-list");
+  list.replaceChildren();
+  if (!book.bookmarks.length) list.append(el("li", { class: "muted small" }, "Chưa có dấu trang. Bấm ☆ trên thanh công cụ để thêm."));
+  for (const b of book.bookmarks) {
+    list.append(el("li", {}, el("a", { href: "#", onclick: (ev) => { ev.preventDefault(); $("#settings-panel").classList.add("hidden"); loadPage(b.page); } }, `Trang ${b.page}`)));
+  }
+  renderGlossary(await api(`/api/books/${book.id}/glossary`));
+  $("#settings-panel").classList.remove("hidden");
+});
+$("#close-settings").addEventListener("click", () => $("#settings-panel").classList.add("hidden"));
+
+$("#settings-form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const form = ev.target;
+  const settings = {};
+  for (const k of ["domain", "source_lang", "target_lang", "style"]) settings[k] = form[k].value;
+  const updated = await api(`/api/books/${state.book.id}`, jsonBody("PATCH", { title: form.title.value, settings }));
+  Object.assign(state.book, { title: updated.title, settings: updated.settings });
+  $("#book-title").textContent = updated.title;
+  notice("Đã lưu cài đặt sách.");
+  await loadPage(state.page);
+});
+
+function glossaryRow(entry = { source: "", target: "", note: "", auto: false }) {
+  const tr = el("tr", { "data-auto": entry.auto ? "1" : "0" },
+    el("td", {}, el("input", { value: entry.source, placeholder: "thuật ngữ gốc" })),
+    el("td", {}, el("input", { value: entry.target, placeholder: "cách dịch" })),
+    el("td", {}, el("input", { value: entry.note || "", placeholder: "" })),
+    el("td", {}, entry.auto ? el("span", { class: "auto-mark", title: "Lấy từ câu trả lời đã dán" }, "✦ ") : "",
+      el("button", { type: "button", title: "Xóa dòng", onclick: () => tr.remove() }, "×")),
+  );
+  return tr;
+}
+
+function renderGlossary(entries) {
+  const body = $("#glossary-body");
+  body.replaceChildren(...entries.map(glossaryRow));
+  if (!entries.length) body.append(glossaryRow());
+}
+
+$("#add-term").addEventListener("click", () => {
+  const row = glossaryRow();
+  $("#glossary-body").append(row);
+  row.querySelector("input").focus();
+});
+
+$("#save-glossary").addEventListener("click", async () => {
+  const entries = [...$("#glossary-body").querySelectorAll("tr")].map((tr) => {
+    const [s, t, n] = tr.querySelectorAll("input");
+    return { source: s.value, target: t.value, note: n.value, auto: tr.dataset.auto === "1" && !n.value };
+  }).filter((e) => e.source.trim() && e.target.trim());
+  const saved = await api(`/api/books/${state.book.id}/glossary`, jsonBody("PUT", entries));
+  renderGlossary(saved);
+  notice(`Đã lưu ${saved.length} thuật ngữ.`);
+});
+
+$("#delete-book").addEventListener("click", async () => {
+  if (!confirm(`Xóa "${state.book.title}" cùng bản dịch và thuật ngữ của sách này?`)) return;
+  await api(`/api/books/${state.book.id}`, { method: "DELETE" });
+  $("#settings-panel").classList.add("hidden");
+  location.hash = "#/";
+});
+
+route();

@@ -1,0 +1,132 @@
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from minbook.app import create_app
+from minbook.config import Settings
+from minbook.prompt import parse_reply
+from tests.samples import make_pdf
+
+
+@pytest.fixture()
+def client(tmp_path: Path) -> TestClient:
+    settings = Settings(data_dir=tmp_path / "data", auto_glossary=True, page_chars=200, max_upload_mb=5)
+    settings.data_dir.mkdir()
+    return TestClient(create_app(settings))
+
+
+def upload_txt(client: TestClient, text: str, **form) -> dict:
+    res = client.post("/api/books", files={"file": ("sach.txt", text.encode("utf-8"), "text/plain")},
+                      data={"domain": "Học máy", **form})
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+SAMPLE = "# Chapter 1\n\nGradient descent minimizes the loss.\n\nThe learning rate controls the step size.\n\n" + \
+         "\n\n".join(f"Filler paragraph number {i} with some words." for i in range(12))
+
+
+def test_upload_read_and_search(client: TestClient):
+    book = upload_txt(client, SAMPLE)
+    assert book["page_count"] > 1
+    assert book["settings"]["domain"] == "Học máy"
+    assert book["settings"]["target_lang"] == "Tiếng Việt"
+
+    page = client.get(f"/api/books/{book['id']}/pages/1").json()
+    assert page["paragraphs"][1]["text"] == "Gradient descent minimizes the loss."
+    assert page["paragraphs"][1]["translation"] is None
+
+    hits = client.get(f"/api/books/{book['id']}/search", params={"q": "learning RATE"}).json()
+    assert hits and hits[0]["page"] == 1 and hits[0]["index"] == 2
+
+    assert client.get(f"/api/books/{book['id']}/pages/999").status_code == 404
+    assert client.patch(f"/api/books/{book['id']}", json={"last_page": 2}).json()["last_page"] == 2
+
+
+def test_prompt_contains_context_glossary_and_targets(client: TestClient):
+    book = upload_txt(client, SAMPLE)
+    client.put(f"/api/books/{book['id']}/glossary", json=[{"source": "loss", "target": "hàm mất mát"}])
+    res = client.post(f"/api/books/{book['id']}/prompt", json={"page": 1, "indices": [2]}).json()
+    prompt = res["prompt"]
+    assert res["indices"] == [2]
+    assert "Chuyên ngành: Học máy" in prompt
+    assert "- loss => hàm mất mát" in prompt
+    assert "[1] Gradient descent minimizes the loss." in prompt  # ngữ cảnh
+    assert prompt.rstrip().endswith("[2] The learning rate controls the step size.")
+    assert "=== CẦN DỊCH ===" in prompt
+
+
+def test_paste_reply_saves_translations_and_terms(client: TestClient):
+    book = upload_txt(client, SAMPLE)
+    bid = book["id"]
+    reply = (
+        "[1] Hạ gradient cực tiểu hóa hàm mất mát.\n"
+        "[2] **Tốc độ học** điều chỉnh độ lớn bước.\n\n"
+        "THUẬT NGỮ:\n- gradient descent => hạ gradient\n- learning rate => tốc độ học\n"
+    )
+    res = client.post(f"/api/books/{bid}/paste", json={"page": 1, "indices": [1, 2, 3], "text": reply}).json()
+    assert res["saved"] == [1, 2]
+    assert res["missing"] == [3]
+    assert {t["source"] for t in res["new_terms"]} == {"gradient descent", "learning rate"}
+
+    page = client.get(f"/api/books/{bid}/pages/1").json()
+    assert page["paragraphs"][1]["translation"] == "Hạ gradient cực tiểu hóa hàm mất mát."
+    assert page["paragraphs"][1]["stale"] is False
+
+    # Bản dịch đã có được đưa vào lời nhắn làm ngữ cảnh; mặc định chỉ dịch đoạn chưa dịch
+    nxt = client.post(f"/api/books/{bid}/prompt", json={"page": 1}).json()
+    assert 1 not in nxt["indices"] and 0 in nxt["indices"]
+    assert "(Đã dịch: Hạ gradient cực tiểu hóa hàm mất mát.)" in nxt["prompt"]
+    assert "- learning rate => tốc độ học" in nxt["prompt"]
+
+    # Đổi chuyên ngành -> bản dịch cũ bị đánh dấu cần dịch lại
+    client.patch(f"/api/books/{bid}", json={"settings": {"domain": "Thống kê"}})
+    assert client.get(f"/api/books/{bid}/pages/1").json()["paragraphs"][1]["stale"] is True
+
+    # Sửa tay rồi xóa
+    client.put(f"/api/books/{bid}/pages/1/translations/1", json={"translation": "Bản sửa"})
+    assert client.get(f"/api/books/{bid}/pages/1").json()["paragraphs"][1]["translation"] == "Bản sửa"
+    client.put(f"/api/books/{bid}/pages/1/translations/1", json={"translation": ""})
+    assert client.get(f"/api/books/{bid}/pages/1").json()["paragraphs"][1]["translation"] is None
+
+
+def test_paste_without_markers_is_rejected_for_many_paragraphs(client: TestClient):
+    book = upload_txt(client, SAMPLE)
+    res = client.post(f"/api/books/{book['id']}/paste", json={"page": 1, "indices": [1, 2], "text": "Không có số đoạn"})
+    assert res.status_code == 422
+
+
+def test_parse_reply_single_paragraph_without_marker():
+    items, terms = parse_reply("Chỉ một đoạn dịch.", [4])
+    assert items == {4: "Chỉ một đoạn dịch."} and terms == []
+
+
+def test_parse_reply_ignores_unrequested_indices_and_code_fence():
+    items, _ = parse_reply("```\n[0] một\n[7] lạ\n```", [0])
+    assert items == {0: "một"}
+
+
+def test_pdf_upload_image_and_bookmarks(client: TestClient, tmp_path: Path):
+    pdf = make_pdf(tmp_path / "b.pdf", [["First page"], ["Second page"]])
+    res = client.post("/api/books", files={"file": ("b.pdf", pdf.read_bytes(), "application/pdf")})
+    book = res.json()
+    assert book["format"] == "pdf" and book["page_count"] == 2
+    img = client.get(f"/api/books/{book['id']}/pages/2/image")
+    assert img.status_code == 200 and img.headers["content-type"] == "image/png"
+    marks = client.put(f"/api/books/{book['id']}/bookmarks/2", json={"note": ""}).json()
+    assert marks == [{"page": 2, "note": ""}]
+    assert client.get(f"/api/books/{book['id']}").json()["bookmarks"] == marks
+    assert client.delete(f"/api/books/{book['id']}").json() == {"ok": True}
+    assert client.get(f"/api/books/{book['id']}").status_code == 404
+
+
+def test_rejects_unknown_format_and_oversize(client: TestClient):
+    assert client.post("/api/books", files={"file": ("a.docx", b"x")}).status_code == 400
+    big = b"a" * (6 * 1024 * 1024)
+    assert client.post("/api/books", files={"file": ("a.txt", big)}).status_code == 413
+
+
+def test_static_index_served(client: TestClient):
+    res = client.get("/")
+    assert res.status_code == 200 and "MinBook" in res.text

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MinBook</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="#/" class="brand">MinBook</a>
+    <span id="book-title" class="book-title"></span>
+    <span class="spacer"></span>
+    
+  </header>
+
+  <!-- Thư viện -->
+  <main id="library-view" class="view">
+    <section class="card">
+      <h2>Thêm sách</h2>
+      <form id="upload-form" class="upload">
+        <label>File sách (PDF, EPUB, TXT, MD)
+          <input type="file" name="file" accept=".pdf,.epub,.txt,.md" required>
+        </label>
+        <label>Tên sách <input name="title" placeholder="Để trống = lấy từ file"></label>
+        <label>Chuyên ngành <input name="domain" placeholder="vd. Y học tim mạch, Luật quốc tế, Học máy"></label>
+        <label>Ngôn ngữ gốc <input name="source_lang" placeholder="tự nhận diện"></label>
+        <label>Dịch sang <input name="target_lang" value="Tiếng Việt"></label>
+        <label class="wide">Văn phong <input name="style" placeholder="vd. học thuật, giữ thuật ngữ gốc trong ngoặc ở lần đầu"></label>
+        <button type="submit">Tải lên</button>
+        <span id="upload-status" class="muted"></span>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Thư viện</h2>
+      <ul id="book-list" class="book-list"></ul>
+    </section>
+  </main>
+
+  <!-- Trình đọc -->
+  <main id="reader-view" class="view hidden">
+    <div class="toolbar">
+      <button id="prev" title="Trang trước (←)">‹ Trước</button>
+      <span>Trang <input id="page-input" type="number" min="1"> / <span id="page-count">?</span></span>
+      <button id="next" title="Trang sau (→)">Sau ›</button>
+      <button id="bookmark" title="Đánh dấu trang này">☆</button>
+      <span class="sep"></span>
+      <button id="copy-prompt" class="primary" title="Sao chép đoạn đã chọn (hoặc các đoạn chưa dịch) kèm ngữ cảnh để dán vào Claude Duet">Sao chép để dịch</button>
+      <button id="paste-reply">Dán bản dịch</button>
+      <span id="selection-info" class="muted small"></span>
+      <span class="sep"></span>
+      <label class="small"><input type="checkbox" id="show-image"> Ảnh trang gốc</label>
+      <label class="small"><input type="checkbox" id="hide-original"> Chỉ xem bản dịch</label>
+      <button id="font-down" title="Chữ nhỏ hơn">A−</button>
+      <button id="font-up" title="Chữ lớn hơn">A+</button>
+      <span class="spacer"></span>
+      <input id="search-input" type="search" placeholder="Tìm trong sách…">
+      <button id="open-settings">Cài đặt &amp; thuật ngữ</button>
+    </div>
+    <div id="notice" class="notice hidden"></div>
+    <div id="search-results" class="card search-results hidden"></div>
+
+    <div id="page-area" class="page-area">
+      <div id="image-pane" class="image-pane hidden"><img id="page-image" alt="Trang gốc"></div>
+      <div id="paragraphs" class="paragraphs"></div>
+    </div>
+    <p class="muted small hint">Bấm vào đoạn để chọn, Shift + bấm để chọn liền nhiều đoạn. Bấm đúp vào bản dịch để sửa. Phím ← → để lật trang.</p>
+  </main>
+
+  <!-- Hộp thoại dùng chung: xem lời nhắn, dán câu trả lời, sửa bản dịch -->
+  <dialog id="dialog">
+    <form method="dialog" class="dialog-body">
+      <h2 id="dialog-title"></h2>
+      <p id="dialog-help" class="muted small"></p>
+      <textarea id="dialog-text" rows="16"></textarea>
+      <div class="row">
+        <span id="dialog-status" class="muted small"></span>
+        <span class="spacer"></span>
+        <button value="cancel">Đóng</button>
+        <button id="dialog-ok" value="ok" class="primary"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Bảng cài đặt -->
+  <aside id="settings-panel" class="panel hidden">
+    <div class="row"><h2>Cài đặt sách</h2><span class="spacer"></span><button id="close-settings">Đóng</button></div>
+    <form id="settings-form" class="settings">
+      <label>Tên sách <input name="title"></label>
+      <label>Chuyên ngành <input name="domain"></label>
+      <label>Ngôn ngữ gốc <input name="source_lang"></label>
+      <label>Dịch sang <input name="target_lang"></label>
+      <label>Văn phong <textarea name="style" rows="2"></textarea></label>
+      <p class="muted small">Đổi chuyên ngành hoặc ngôn ngữ đích sẽ đánh dấu bản dịch đã lưu là "cần dịch lại".</p>
+      <button type="submit">Lưu cài đặt</button>
+    </form>
+    <h2>Dấu trang</h2>
+    <ul id="bookmark-list" class="bookmark-list"></ul>
+    <h2>Bảng thuật ngữ</h2>
+    <p class="muted small">Bảng này được đưa vào mọi lời nhắn dịch để thuật ngữ thống nhất. Dòng có dấu ✦ là thuật ngữ lấy từ câu trả lời bạn đã dán, bạn có thể sửa hoặc xóa.</p>
+    <table class="glossary">
+      <thead><tr><th>Gốc</th><th>Dịch</th><th>Ghi chú</th><th></th></tr></thead>
+      <tbody id="glossary-body"></tbody>
+    </table>
+    <div class="row">
+      <button id="add-term">+ Thêm dòng</button>
+      <span class="spacer"></span>
+      <button id="save-glossary">Lưu thuật ngữ</button>
+    </div>
+    <hr>
+    <button id="delete-book" class="danger">Xóa sách này</button>
+  </aside>
+
+  <script src="/app.js"></script>
+</body>
+</html>
