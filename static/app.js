@@ -379,12 +379,23 @@ $("#copy-prompt").addEventListener("click", () => {
   copyPrompt(indices, $("#copy-prompt"));
 });
 
-// Mọi đoạn chữ trên trang (kể cả đoạn đã dịch), bỏ ảnh, biểu đồ và chữ trong bảng
-const textIndices = () => state.data.paragraphs.map((p, i) => (p.kind === "img" || p.tbl ? -1 : i)).filter((i) => i >= 0);
-$("#copy-page").addEventListener("click", () => {
-  const indices = textIndices();
-  if (!indices.length) { notice("Trang này không có đoạn chữ nào ngoài ảnh và bảng.", true); return; }
-  copyPrompt(indices, $("#copy-page"));
+// Chữ gốc của mọi đoạn trên trang, bỏ ảnh, biểu đồ và chữ trong bảng; không kèm lời nhắn dịch
+$("#copy-page").addEventListener("click", async () => {
+  const texts = state.data.paragraphs.filter((p) => p.kind !== "img" && !p.tbl).map((p) => p.text.trim()).filter(Boolean);
+  if (!texts.length) { notice("Trang này không có đoạn chữ nào ngoài ảnh và bảng.", true); return; }
+  const text = texts.join("\n\n");
+  const btn = $("#copy-page");
+  if (await copyText(text)) {
+    btn.classList.add("done");
+    setTimeout(() => btn.classList.remove("done"), 1600);
+    notice(`Đã sao chép chữ của ${texts.length} đoạn trên trang ${state.page}.`);
+  } else {
+    await openDialog({
+      title: `Chữ trên trang ${state.page}`,
+      help: "Trình duyệt không cho sao chép tự động. Hãy chọn hết (Ctrl+A) rồi sao chép (Ctrl+C).",
+      text, ok: "Xong", readonly: true,
+    });
+  }
 });
 
 $("#paste-reply").addEventListener("click", async () => {

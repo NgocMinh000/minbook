@@ -53,9 +53,11 @@ MinBook không có đăng nhập, nên chỉ mở `--host 0.0.0.0` trong mạng 
 
 ## Cách dịch một trang
 
+Cần lấy chữ của cả trang để dùng chỗ khác? Bấm **Sao chép cả trang**: MinBook sao chép chữ gốc của mọi đoạn trên trang (mỗi đoạn cách nhau một dòng trống), bỏ ảnh, biểu đồ và chữ trong bảng, không kèm lời nhắn dịch.
+
 1. Mở sách, vào **Cài đặt & thuật ngữ** để điền chuyên ngành (vd. "Học máy", "Luật quốc tế", "Y học tim mạch") và văn phong mong muốn.
 2. Chọn các đoạn cần dịch, hoặc không chọn gì để dịch mọi đoạn chưa dịch trên trang.
-3. Bấm **Sao chép để dịch** (các đoạn đã chọn, hoặc các đoạn chưa dịch), hay **Sao chép cả trang** (mọi đoạn chữ trên trang, bỏ ảnh, biểu đồ và chữ trong bảng), rồi dán vào Claude Duet và gửi.
+3. Bấm **Sao chép để dịch** (các đoạn đã chọn, hoặc các đoạn chưa dịch), dán vào Claude Duet và gửi.
 4. Sao chép câu trả lời của Claude, quay lại MinBook, bấm **Dán bản dịch**, dán vào và bấm **Lưu bản dịch**.
 
 Mẹo: dịch theo thứ tự trang để lời nhắn luôn có bản dịch của trang trước làm ngữ cảnh, và bảng thuật ngữ được bổ sung dần.
