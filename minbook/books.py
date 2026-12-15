@@ -85,48 +85,97 @@ def _lines_to_paragraphs(raw: str) -> list[Paragraph]:
 
 
 def _pdf_lines(textpage) -> list[dict]:
-    """Lấy các dòng chữ kèm tọa độ (left, right, bottom, top) từ pdfium."""
+    """Lấy các dòng chữ kèm tọa độ (left, right, bottom, top) từ pdfium.
+
+    Đi theo từng ký tự: chữ của trang lấy bằng get_text_range (đúng thứ tự, không
+    lặp), rồi cắt thành dòng ở chỗ pdfium chèn xuống dòng. Khung mỗi dòng ghép từ
+    khung các ký tự. Không dùng get_text_bounded theo từng ô chữ, vì các ô chồng
+    lên nhau làm chữ bị lặp ("A AI", "compre rehensive") hoặc giãn ("P r a i s e").
+    """
+    import pypdfium2.raw as pdfium_c
+
+    count = textpage.count_chars()
+    if count <= 0:
+        return []
+    text = textpage.get_text_range(0, count)
+    raw_page = textpage.raw
+
+    segments: list[tuple[int, int]] = []
+    seg_start = 0
+    for i, ch in enumerate(text):
+        if ch in "\r\n":
+            if i > seg_start:
+                segments.append((seg_start, i))
+            seg_start = i + 1
+    if seg_start < len(text):
+        segments.append((seg_start, len(text)))
+
     lines: list[dict] = []
-    for i in range(textpage.count_rects()):
-        left, bottom, right, top = textpage.get_rect(i)
-        text = _clean(textpage.get_text_bounded(left, bottom, right, top))
-        if not text:
+    for a, b in segments:
+        line_text = _clean(text[a:b])
+        if not line_text:
+            continue
+        left = bottom = float("inf")
+        right = top = float("-inf")
+        first_char = -1
+        for i in range(a, b):
+            if text[i].isspace():
+                continue
+            l, bt, r, tp = textpage.get_charbox(i, loose=True)  # left, bottom, right, top
+            if r <= l and tp <= bt:
+                continue
+            if first_char < 0:
+                first_char = i
+            left, right = min(left, l), max(right, r)
+            bottom, top = min(bottom, bt), max(top, tp)
+        if first_char < 0:
             continue
         height = top - bottom
+        try:
+            size = float(pdfium_c.FPDFText_GetFontSize(raw_page, first_char))
+        except Exception:
+            size = 0.0
         last = lines[-1] if lines else None
         # Cùng một dòng (đoạn chữ nằm ngang hàng): ghép lại
         if last and abs(last["bottom"] - bottom) < 0.5 * max(height, 1) and left >= last["right"] - 1:
-            last["text"] += " " + text
+            last["text"] += " " + line_text
             last["right"] = right
             last["top"] = max(last["top"], top)
             continue
-        lines.append({"text": text, "left": left, "right": right, "bottom": bottom, "top": top,
-                      "size": _font_size(textpage, (left + right) / 2, (bottom + top) / 2) or height})
+        lines.append({"text": line_text, "left": left, "right": right, "bottom": bottom, "top": top,
+                      "size": size or height})
     return lines
 
 
-def _font_size(textpage, x: float, y: float) -> float:
-    """Cỡ chữ tại một điểm trên trang (0 nếu không đọc được)."""
-    try:
-        import pypdfium2.raw as pdfium_c
-
-        index = pdfium_c.FPDFText_GetCharIndexAtPos(textpage.raw, x, y, 3, 3)
-        return float(pdfium_c.FPDFText_GetFontSize(textpage.raw, index)) if index >= 0 else 0.0
-    except Exception:
-        return 0.0
+_FOOTNOTE_MARK = re.compile(r"^\d{1,3}(\s*,\s*\d{1,3})*$")
+_LIST_ITEM = re.compile(r"^\s*(\d{1,3}[.)]|[a-z][.)]|[•●▪*–—-])\s")
 
 
-def _geometry_to_paragraphs(lines: list[dict]) -> list[Paragraph]:
-    """Chia đoạn theo khoảng cách dòng, thụt đầu dòng và dòng ngắn cuối đoạn."""
-    pitches = [a["bottom"] - b["bottom"] for a, b in zip(lines, lines[1:]) if 0 < a["bottom"] - b["bottom"]]
-    # Khoảng cách dòng "bình thường": lấy phân vị 25% để không bị các khoảng trống lớn kéo lên
-    pitch = sorted(pitches)[len(pitches) // 4] if pitches else 0
+def _line_size(line: dict) -> float:
+    return line["size"] or (line["top"] - line["bottom"]) or 1.0
+
+
+def _geometry_to_paragraphs(lines: list[dict], body_size: float | None = None) -> list[Paragraph]:
+    """Chia đoạn theo khoảng cách dòng, thụt đầu dòng và dòng ngắn cuối đoạn.
+
+    body_size: cỡ chữ thân bài của cả sách (nếu biết). Không có thì lấy trung vị
+    của trang, nhưng trang nhiều khung ghi chú chữ nhỏ sẽ làm thân bài bị coi là tiêu đề.
+    """
+    sizes = sorted(l["size"] for l in lines)
+    body_h = body_size or (sizes[len(sizes) // 2] if sizes else 0)  # cỡ chữ thân bài
+    if body_h:
+        # Số chú thích cuối trang viết nhỏ (¹, "1, 2") đứng lẻ thành dòng riêng: bỏ đi
+        lines = [l for l in lines if not (_FOOTNOTE_MARK.match(l["text"]) and l["size"] < 0.85 * body_h)]
+        if not lines:
+            return []
+    # Khoảng cách dòng so với cỡ chữ, để chữ to và chữ nhỏ trên cùng trang so được với nhau.
+    # Lấy phân vị 25% để không bị các khoảng trống lớn kéo lên.
+    ratios = [(a["bottom"] - b["bottom"]) / _line_size(a)
+              for a, b in zip(lines, lines[1:]) if 0 < a["bottom"] - b["bottom"]]
+    pitch = sorted(ratios)[len(ratios) // 4] if ratios else 0
     min_left = min(l["left"] for l in lines)
     max_right = max(l["right"] for l in lines)
     width = max(max_right - min_left, 1)
-
-    sizes = sorted(l["size"] for l in lines)
-    body_h = sizes[len(sizes) // 2] if sizes else 0  # cỡ chữ thân bài
 
     paragraphs: list[Paragraph] = []
     buf: list[str] = []
@@ -136,7 +185,14 @@ def _geometry_to_paragraphs(lines: list[dict]) -> list[Paragraph]:
         if buf:
             text = buf[0]
             for nxt in buf[1:]:
-                text = text[:-1] + nxt if re.search(r"\w-$", text) and nxt[:1].islower() else text + " " + nxt
+                if text.endswith("\ufffe"):
+                    # pdfium đánh dấu gạch nối cuối dòng bằng U+FFFE: giữ gạch nối ("self-supervision")
+                    text = text[:-1] + "-" + nxt
+                elif re.search(r"\w-$", text) and nxt[:1].islower():
+                    text = text[:-1] + nxt
+                else:
+                    text = text + " " + nxt
+            text = text.replace("\ufffe", "-")
             # _top/_left/_right: vị trí dòng đầu, dùng để chèn hình vào đúng chỗ rồi bỏ đi
             kind = "h" if body_h and first[0]["size"] > 1.15 * body_h and len(text) < 200 else "p"
             para = {"text": text.strip(), "kind": kind,
@@ -152,8 +208,12 @@ def _geometry_to_paragraphs(lines: list[dict]) -> list[Paragraph]:
             prev = lines[i - 1]
             gap = prev["bottom"] - line["bottom"]
             new_column = gap <= 0 or abs(line["left"] - prev["left"]) > 0.3 * width
-            big_gap = pitch and gap > 1.3 * pitch
-            indented = line["left"] - min_left > 0.03 * width and prev["left"] - min_left <= 0.03 * width
+            big_gap = pitch and gap / _line_size(prev) > 1.3 * pitch
+            # Dòng sau thụt vào so với dòng trước là đầu đoạn mới, trừ khi dòng đầu đoạn là mục danh sách
+            # ("1. ...", "• ...") mà dòng sau thụt vào cho thẳng với chữ của mục (thụt treo).
+            hanging = bool(first) and bool(_LIST_ITEM.match(first[0]["text"]))
+            indented = (line["left"] - min_left > 0.03 * width and prev["left"] - min_left <= 0.03 * width
+                        and not hanging)
             prev_short = prev["right"] < max_right - 0.2 * width and prev["text"].endswith(_END_PUNCT)
             # Cỡ chữ đổi giữa chữ tiêu đề và chữ thân bài
             size_change = bool(body_h) and (prev["size"] > 1.15 * body_h) != (line["size"] > 1.15 * body_h)
@@ -197,6 +257,41 @@ def _merge_boxes(boxes: list[list[float]], pad: float) -> list[list[float]]:
     return boxes
 
 
+_TABLE_CAPTION = re.compile(r"^\s*(Bảng|Table|Tabelle|Tableau|Tabla|表)\s*[\dIVX]", re.I)
+
+
+def _boxed_tables(shapes: list[list[float]], lines: list[dict], page_width: float) -> list[list[float]]:
+    """Thân các bảng nằm trong khối nền có chú thích "Table ..." ở trên cùng.
+
+    Trả về vùng [trái, dưới, phải, trên] của thân bảng, không gồm chú thích.
+    """
+    found: list[list[float]] = []
+    for box in sorted(shapes, key=lambda b: -(b[2] - b[0]) * (b[3] - b[1])):
+        if box[2] - box[0] < 0.4 * page_width or box[3] - box[1] < 40:
+            continue
+        if any(_overlap(box, f) for f in found):
+            continue
+        caps = [i for i, l in enumerate(lines)
+                if _TABLE_CAPTION.match(l["text"]) and l["left"] >= box[0] - 2 and l["right"] <= box[2] + 2
+                and box[3] - 60 <= l["top"] <= box[3] + 4]
+        if not caps:
+            continue
+        i = min(caps, key=lambda k: box[3] - lines[k]["top"])
+        # Chú thích có thể dài nhiều dòng: các dòng liền sau cùng cỡ chữ
+        bottom = lines[i]["bottom"]
+        j = i + 1
+        while (j < len(lines) and abs(lines[j]["size"] - lines[i]["size"]) < 0.5
+               and 0 < lines[j - 1]["bottom"] - lines[j]["bottom"] <= 2 * _line_size(lines[i])):
+            bottom = lines[j]["bottom"]
+            j += 1
+        # Mép trên thân bảng: nền dòng tiêu đề bảng (nếu có), nếu không thì ngay dưới chú thích
+        inner = [b[3] for b in shapes if b is not box and b[3] < bottom and _overlap(box, b, -1)]
+        body = [box[0], box[1], box[2], max(inner) if inner else bottom - 6]
+        if body[3] - body[1] >= 20:
+            found.append(body)
+    return found
+
+
 def _pdf_figures(page, lines: list[dict]) -> tuple[list[list[float]], list[dict]]:
     """Tìm vùng hình (ảnh nhúng, biểu đồ vẽ bằng nét) trên trang PDF.
 
@@ -212,7 +307,11 @@ def _pdf_figures(page, lines: list[dict]) -> tuple[list[list[float]], list[dict]
     rules: list[list[float]] = []
     for obj in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE, pdfium_c.FPDF_PAGEOBJ_PATH]):
         left, bottom, right, top = obj.get_bounds()
+        # Khối nền của bảng dài có thể vượt ra ngoài trang: cắt theo khổ trang
+        left, bottom, right, top = max(left, 0), max(bottom, 0), min(right, width), min(top, height)
         w, h = right - left, top - bottom
+        if w <= 0 or h <= 0:
+            continue
         if w * h > 0.85 * page_area:
             continue  # nền cả trang
         if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE:
@@ -223,6 +322,19 @@ def _pdf_figures(page, lines: list[dict]) -> tuple[list[list[float]], list[dict]
                 rules.append([left, bottom, right, top])  # đường kẻ: trục, viền bảng, gạch chân
         else:
             shapes.append([left, bottom, right, top])
+
+    # Bảng có nền (thường gặp ở PDF chuyển từ EPUB): một khối nền bao cả chú thích "Table 1-2..."
+    # và thân bảng. Lấy thân bảng (dưới chú thích) làm hình để hiện đúng như trang gốc;
+    # chú thích vẫn là chữ để dịch.
+    figures: list[list[float]] = []
+    used: set[int] = set()
+    for tbox in _boxed_tables(shapes, lines, width):
+        figures.append(tbox)
+        used.update(i for i, l in enumerate(lines)
+                    if _overlap(tbox, [l["left"], l["bottom"], l["right"], l["top"]], -2))
+        shapes = [b for b in shapes if not _overlap(tbox, b, -2)]
+        rules = [b for b in rules if not _overlap(tbox, b, -2)]
+        images = [b for b in images if not _overlap(tbox, b, -2)]
 
     candidates = [{"box": b, "image": True} for b in _merge_boxes(images, 4)]
     for cluster in _merge_boxes(shapes, 12):
@@ -236,8 +348,6 @@ def _pdf_figures(page, lines: list[dict]) -> tuple[list[list[float]], list[dict]
                     grown = True
         candidates.append({"box": cluster, "image": False})
 
-    figures: list[list[float]] = []
-    used: set[int] = set()
     for cand in candidates:
         box = cand["box"]
         if not cand["image"]:
@@ -338,11 +448,22 @@ def _place_figures(paragraphs: list[Paragraph], figures: list[list[float]]) -> l
     return out
 
 
+def _body_size(all_lines: list[list[dict]]) -> float:
+    """Cỡ chữ thân bài của cả sách: cỡ chữ có nhiều ký tự nhất."""
+    weight: dict[float, int] = {}
+    for lines in all_lines:
+        for line in lines:
+            if line["size"]:
+                key = round(line["size"] * 2) / 2
+                weight[key] = weight.get(key, 0) + len(line["text"])
+    return max(weight, key=weight.get) if weight else 0.0
+
+
 def load_pdf(path: Path) -> list[dict]:
     import pypdfium2 as pdfium
 
     pdf = pdfium.PdfDocument(str(path))
-    pages = []
+    raw: list[tuple[list[dict], list[list[float]], str]] = []
     try:
         for i in range(len(pdf)):
             page = pdf[i]
@@ -356,18 +477,24 @@ def load_pdf(path: Path) -> list[dict]:
                 _pdf_tables(page, lines, figures)
             except Exception:
                 pass
-            if lines:
-                paragraphs = _geometry_to_paragraphs(lines)
-            elif figures:
-                paragraphs = []
-            else:
-                paragraphs = _lines_to_paragraphs(textpage.get_text_range())
-            paragraphs = _place_figures(paragraphs, figures)
+            fallback = "" if lines or figures else textpage.get_text_range()
             textpage.close()
             page.close()
-            pages.append({"page": i + 1, "paragraphs": paragraphs})
+            raw.append((lines, figures, fallback))
     finally:
         pdf.close()
+
+    body = _body_size([lines for lines, _, _ in raw])
+    pages = []
+    for i, (lines, figures, fallback) in enumerate(raw):
+        if lines:
+            paragraphs = _geometry_to_paragraphs(lines, body)
+        elif figures:
+            paragraphs = []
+        else:
+            paragraphs = _lines_to_paragraphs(fallback)
+        paragraphs = _place_figures(paragraphs, figures)
+        pages.append({"page": i + 1, "paragraphs": paragraphs})
     return pages
 
 

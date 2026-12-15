@@ -8,7 +8,7 @@ MinBook không gọi API nào. Khi cần dịch, bạn bấm **Sao chép để d
 
 - Đọc **PDF, EPUB, TXT, MD**, hiển thị từng trang, nút trước/sau, nhảy tới trang, phím ← →.
   - PDF giữ nguyên trang gốc; chữ được ghép thành đoạn theo khoảng cách dòng và thụt đầu dòng. Có chế độ **Ảnh trang gốc** để xem trang PDF như bản in, bên cạnh bản dịch.
-  - **Ảnh và biểu đồ** hiện ngay trong trang đọc, đúng chỗ như trong file. Với PDF, MinBook tìm ảnh chụp và biểu đồ vẽ (cột, đường, sơ đồ) rồi cắt đúng vùng đó từ trang, kèm cả nhãn trục. Với EPUB, ảnh giữ đúng thứ tự trong chương. Bấm vào hình để phóng to. Hình không được đưa vào phần cần dịch; chú thích "Hình 1..." vẫn là đoạn chữ để dịch. Bảng trong PDF vẫn hiện dạng chữ.
+  - **Ảnh và biểu đồ** hiện ngay trong trang đọc, đúng chỗ như trong file. Với PDF, MinBook tìm ảnh chụp và biểu đồ vẽ (cột, đường, sơ đồ) rồi cắt đúng vùng đó từ trang, kèm cả nhãn trục. Với EPUB, ảnh giữ đúng thứ tự trong chương. Bấm vào hình để phóng to. Hình không được đưa vào phần cần dịch; chú thích "Hình 1..." vẫn là đoạn chữ để dịch. Bảng trong PDF có khối nền bao cả chú thích "Table 1-2..." (hay gặp ở sách PDF chuyển từ EPUB, như sách O'Reilly) hiện như hình, đúng như trang gốc, còn chú thích vẫn để dịch. Bảng chỉ có đường kẻ hiện dạng chữ.
   - EPUB/TXT/MD được chia trang theo số ký tự (mặc định 2.200), không cắt ngang đoạn, mỗi chương EPUB bắt đầu trang mới.
 - Xem song song bản gốc và bản dịch, hoặc **chỉ xem bản dịch**. Chỉnh cỡ chữ. Tự nhớ trang đang đọc.
 - **Dịch theo ngữ cảnh qua Claude Duet**:
@@ -82,7 +82,7 @@ Thư viện có bìa sách màu (mỗi cuốn một màu cố định), thanh ti
 - PDF scan (chỉ có ảnh, không có lớp chữ) chưa có OCR: vẫn xem được bằng *Ảnh trang gốc* nhưng không có đoạn để chọn và dịch.
 - PDF nhiều cột, có bảng hoặc chú thích phức tạp có thể bị ghép đoạn chưa chuẩn.
 - Thứ tự đọc của PDF theo thứ tự chữ trong file.
-- Bảng trong PDF chỉ được nhận ra khi có đường kẻ (từ 3 đường ngang cùng độ dài, hoặc có đường dọc). Bảng không kẻ được coi như chữ thường.
+- Bảng trong PDF được nhận ra khi có đường kẻ (từ 3 đường ngang cùng độ dài, hoặc có đường dọc), hoặc có khối nền bao cả chú thích bảng. Chữ trong bảng có nền không dịch được vì bảng hiện như hình. Bảng không kẻ, không nền được coi như chữ thường.
 - Sách tải lên trước khi có tính năng hình cần xoá và tải lại để hiện ảnh, biểu đồ.
 - Biểu đồ vẽ quá dày đặc hoặc lẫn với nền trang có thể không được tách thành hình; khi đó dùng *Ảnh trang gốc*.
 

@@ -161,3 +161,38 @@ def test_epub_captions_are_marked():
     assert caps == ["Hình 1. Một con mèo", "Bảng 2: Số liệu", "Figure 3"]
     assert [p["text"] for p in paras if p.get("tbl")] == ["1"]
     assert not paras[0].get("cap")
+
+
+def test_boxed_table_becomes_figure_and_caption_stays_text(tmp_path: Path):
+    """Bảng có nền (kiểu PDF chuyển từ EPUB): thân bảng hiện như hình, chú thích vẫn để dịch."""
+    from minbook.books import load_pdf
+    from tests.samples import make_pdf_raw, text_block
+
+    body = "Self-supervision lets the model infer labels from the input data itself."
+    ops = "\n".join([
+        text_block(72, 720, [body, "Each sentence gives several training samples.", ""]),
+        # Nền bao cả chú thích lẫn bảng, nền dòng tiêu đề, nền một dòng
+        "0.95 0.95 0.97 rg 72 420 468 260 re f",
+        "0.9 0.92 0.95 rg 72 600 468 40 re f 72 520 468 40 re f",
+        text_block(76, 662, ["Table 1-1. Training samples for language modeling."], 9),
+        text_block(80, 615, ["Input (context)                      Output (next token)"]),
+        text_block(80, 575, ["<BOS>                                 I"]),
+        text_block(80, 535, ["<BOS>, I                              love"]),
+        text_block(80, 495, ["<BOS>, I, love                        street"]),
+        text_block(72, 380, ["In Table 1-1, BOS marks the beginning of a sequence.", ""]),
+        # Số chú thích viết nhỏ đứng riêng một dòng
+        text_block(300, 368, ["2"], 7),
+    ])
+    paras = load_pdf(make_pdf_raw(tmp_path / "t.pdf", [ops]))[0]["paragraphs"]
+    kinds = [p["kind"] for p in paras]
+    texts = [p.get("text", "") for p in paras]
+    assert kinds.count("img") == 1
+    i = kinds.index("img")
+    assert texts[i - 1] == "Table 1-1. Training samples for language modeling."
+    assert texts[i + 1].startswith("In Table 1-1")
+    # Chữ trong bảng thuộc về hình, chú thích không bị cắt vào hình
+    assert not any("<BOS>" in t for t in texts)
+    box = paras[i]["box"]
+    assert box[3] <= 650 and box[1] <= 425
+    # Số chú thích lẻ không thành đoạn riêng
+    assert "2" not in texts
