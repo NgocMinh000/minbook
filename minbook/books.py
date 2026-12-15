@@ -219,6 +219,13 @@ def _geometry_to_paragraphs(lines: list[dict], body_size: float | None = None) -
             size_change = bool(body_h) and (prev["size"] > 1.15 * body_h) != (line["size"] > 1.15 * body_h)
             # Bảng: mỗi dòng của bảng là một đoạn, không ghép với chữ ngoài bảng
             in_table = bool(line.get("tbl")) or bool(prev.get("tbl"))
+            # Chú thích căn giữa nhiều dòng ("Figure 1-3. ... / visual tokens."): các dòng cùng tâm,
+            # cùng cỡ chữ là một đoạn dù lề trái khác nhau
+            centered = (gap > 0 and abs(line["size"] - prev["size"]) < 0.5
+                        and abs((line["left"] + line["right"]) - (prev["left"] + prev["right"])) / 2 < 4
+                        and line["left"] - min_left > 0.03 * width)
+            if centered:
+                new_column = indented = False
             if new_column or big_gap or indented or prev_short or size_change or in_table:
                 flush()
         if not buf:
