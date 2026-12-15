@@ -4,6 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MinBook</title>
+  <meta name="color-scheme" content="light dark">
+  <script>
+    // Đặt chủ đề màu trước khi vẽ trang để không bị nháy màu
+    (function () {
+      var t = "auto";
+      try { t = (JSON.parse(localStorage.getItem("minbook.reader") || "{}").theme) || "auto"; } catch (e) {}
+      if (t === "auto") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
   <link rel="stylesheet" href="/fonts.css">
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -99,8 +109,52 @@
       <div class="group">
         <label class="chip"><input type="checkbox" id="show-image"> Ảnh trang gốc</label>
         <label class="chip"><input type="checkbox" id="hide-original"> Chỉ bản dịch</label>
-        <button id="font-down" class="icon" title="Chữ nhỏ hơn">A−</button>
-        <button id="font-up" class="icon" title="Chữ lớn hơn">A+</button>
+        <div class="popover-wrap">
+          <button id="reader-settings-btn" class="icon" title="Tùy chỉnh trang đọc: chủ đề, cỡ chữ, giãn dòng, khổ trang" aria-label="Tùy chỉnh trang đọc" aria-expanded="false" aria-controls="reader-panel"><span class="aa">Aa</span></button>
+          <div id="reader-panel" class="reader-panel" hidden role="dialog" aria-label="Tùy chỉnh trang đọc">
+            <div class="rp-row">
+              <span class="rp-label">Chủ đề</span>
+              <div class="theme-swatches" role="radiogroup" aria-label="Chủ đề màu">
+                <button type="button" class="swatch" data-theme-pick="auto" role="radio" title="Theo máy"><i class="sw sw-auto"></i><span>Tự động</span></button>
+                <button type="button" class="swatch" data-theme-pick="light" role="radio" title="Sáng"><i class="sw sw-light"></i><span>Sáng</span></button>
+                <button type="button" class="swatch" data-theme-pick="sepia" role="radio" title="Giấy ngà, dịu mắt khi đọc lâu"><i class="sw sw-sepia"></i><span>Giấy</span></button>
+                <button type="button" class="swatch" data-theme-pick="dark" role="radio" title="Tối"><i class="sw sw-dark"></i><span>Tối</span></button>
+              </div>
+            </div>
+            <div class="rp-row">
+              <span class="rp-label">Cỡ chữ</span>
+              <div class="stepper">
+                <button id="font-down" type="button" class="icon" title="Chữ nhỏ hơn (−)" aria-label="Chữ nhỏ hơn">A−</button>
+                <span id="font-size-label" class="stepper-value">100%</span>
+                <button id="font-up" type="button" class="icon" title="Chữ lớn hơn (+)" aria-label="Chữ lớn hơn">A+</button>
+              </div>
+            </div>
+            <div class="rp-row">
+              <span class="rp-label">Phông chữ</span>
+              <div class="segmented" data-pref="font">
+                <button type="button" data-value="serif" class="seg-serif">Có chân</button>
+                <button type="button" data-value="sans" class="seg-sans">Không chân</button>
+              </div>
+            </div>
+            <div class="rp-row">
+              <span class="rp-label">Giãn dòng</span>
+              <div class="segmented" data-pref="leading">
+                <button type="button" data-value="tight">Gọn</button>
+                <button type="button" data-value="normal">Vừa</button>
+                <button type="button" data-value="loose">Thoáng</button>
+              </div>
+            </div>
+            <div class="rp-row">
+              <span class="rp-label">Khổ trang</span>
+              <div class="segmented" data-pref="width">
+                <button type="button" data-value="narrow">Hẹp</button>
+                <button type="button" data-value="medium">Vừa</button>
+                <button type="button" data-value="wide">Rộng</button>
+              </div>
+            </div>
+            <p class="rp-foot muted small">Phím tắt: nhấn <kbd>?</kbd></p>
+          </div>
+        </div>
         <button id="fullscreen" class="icon" title="Toàn màn hình (F)" aria-label="Toàn màn hình" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fs-enter" d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><path class="fs-exit" d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20"/></svg></button>
       </div>
       <span class="spacer"></span>
@@ -120,8 +174,24 @@
       <span id="page-nav-label" class="muted small"></span>
       <button id="next-bottom" class="nav-btn">Trang sau <span aria-hidden="true">›</span></button>
     </nav>
-    <p class="muted small hint">Bấm vào đoạn để chọn, Shift + bấm để chọn liền nhiều đoạn. Bấm đúp vào bản dịch để sửa. Phím ← → để lật trang, phím F để đọc toàn màn hình.</p>
+    <p class="muted small hint">Bấm vào đoạn để chọn, Shift + bấm để chọn liền nhiều đoạn. Bấm đúp vào bản dịch để sửa. Phím ← → để lật trang, F để đọc toàn màn hình, <kbd>?</kbd> để xem mọi phím tắt.</p>
   </main>
+
+  <!-- Bảng phím tắt -->
+  <dialog id="shortcuts" class="shortcuts">
+    <form method="dialog" class="dialog-body">
+      <h2>Phím tắt</h2>
+      <dl class="keys">
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Lật trang trước, trang sau</dd>
+        <dt><kbd>F</kbd></dt><dd>Bật, tắt đọc toàn màn hình</dd>
+        <dt><kbd>T</kbd></dt><dd>Đổi chủ đề: sáng, giấy, tối</dd>
+        <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Chữ lớn hơn, nhỏ hơn</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Bỏ chọn đoạn, đóng bảng, thoát toàn màn hình</dd>
+        <dt><kbd>?</kbd></dt><dd>Mở bảng phím tắt này</dd>
+      </dl>
+      <div class="row"><span class="spacer"></span><button value="close" class="primary">Đóng</button></div>
+    </form>
+  </dialog>
 
   <!-- Hộp thoại dùng chung: xem lời nhắn, dán câu trả lời, sửa bản dịch -->
   <dialog id="dialog">

@@ -482,14 +482,121 @@ $("#page-input").addEventListener("change", (ev) => loadPage(Number(ev.target.va
 $("#show-image").addEventListener("change", (ev) => { localStorage.setItem("minbook.showImage", ev.target.checked ? "1" : "0"); renderPage(); });
 $("#hide-original").addEventListener("change", renderPage);
 
+// ------------------------------------------------------------------ tùy chỉnh trang đọc
+
+// Lưu trong localStorage "minbook.reader": chủ đề, kiểu chữ, giãn dòng, khổ trang.
+// Cỡ chữ vẫn ở "minbook.font" như bản cũ để không mất lựa chọn đã lưu.
+const READER_DEFAULTS = { theme: "auto", font: "serif", leading: "normal", width: "medium" };
+const READER_FONTS = { serif: "var(--serif)", sans: "var(--sans)" };
+const READER_LEADING = { tight: "1.55", normal: "1.72", loose: "1.95" };
+const READER_WIDTHS = {
+  narrow: ["880px", "620px"],
+  medium: ["1100px", "740px"],
+  wide: ["none", "940px"],
+};
+const THEMES = ["light", "sepia", "dark"];
+const darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+function loadPrefs() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem("minbook.reader") || "{}") || {}; } catch (_) {}
+  const prefs = { ...READER_DEFAULTS };
+  for (const key of Object.keys(READER_DEFAULTS)) if (typeof saved[key] === "string") prefs[key] = saved[key];
+  return prefs;
+}
+const prefs = loadPrefs();
+
+function resolvedTheme() {
+  if (THEMES.includes(prefs.theme)) return prefs.theme;
+  return darkQuery && darkQuery.matches ? "dark" : "light";
+}
+
+function applyPrefs() {
+  const root = document.documentElement;
+  root.dataset.theme = resolvedTheme();
+  root.style.setProperty("--reader-font", READER_FONTS[prefs.font] || READER_FONTS.serif);
+  root.style.setProperty("--reader-leading", READER_LEADING[prefs.leading] || READER_LEADING.normal);
+  const [both, single] = READER_WIDTHS[prefs.width] || READER_WIDTHS.medium;
+  root.style.setProperty("--reader-width", both);
+  root.style.setProperty("--reader-width-single", single);
+  document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-checked", b.dataset.themePick === prefs.theme ? "true" : "false"));
+  document.querySelectorAll(".segmented[data-pref]").forEach((group) => {
+    group.querySelectorAll("button[data-value]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.value === prefs[group.dataset.pref] ? "true" : "false"));
+  });
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = getComputedStyle(root).getPropertyValue("--canvas").trim() || meta.content;
+}
+
+function setPref(key, value) {
+  prefs[key] = value;
+  localStorage.setItem("minbook.reader", JSON.stringify(prefs));
+  applyPrefs();
+}
+
+if (darkQuery) {
+  const follow = () => { if (prefs.theme === "auto") applyPrefs(); };
+  if (darkQuery.addEventListener) darkQuery.addEventListener("change", follow);
+  else if (darkQuery.addListener) darkQuery.addListener(follow);
+}
+
+document.querySelectorAll("[data-theme-pick]").forEach((b) => b.addEventListener("click", () => setPref("theme", b.dataset.themePick)));
+document.querySelectorAll(".segmented[data-pref]").forEach((group) => {
+  group.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-value]");
+    if (b) setPref(group.dataset.pref, b.dataset.value);
+  });
+});
+
+// Phím T: đổi vòng sáng → giấy → tối (bỏ qua "tự động" cho nhanh)
+function cycleTheme() {
+  const current = resolvedTheme();
+  setPref("theme", THEMES[(THEMES.indexOf(current) + 1) % THEMES.length]);
+  toast(`Chủ đề: ${{ light: "Sáng", sepia: "Giấy", dark: "Tối" }[prefs.theme]}`);
+}
+
+const BASE_FONT = 1.02;
 function setFont(delta) {
-  const size = Math.max(0.8, Math.min(1.8, (Number(localStorage.getItem("minbook.font")) || 1.02) + delta));
+  const size = Math.max(0.8, Math.min(1.8, (Number(localStorage.getItem("minbook.font")) || BASE_FONT) + delta));
   localStorage.setItem("minbook.font", size.toFixed(2));
   document.documentElement.style.setProperty("--reader-size", `${size}rem`);
+  const label = $("#font-size-label");
+  if (label) label.textContent = `${Math.round((size / BASE_FONT) * 100)}%`;
+  $("#font-down").disabled = size <= 0.8;
+  $("#font-up").disabled = size >= 1.8;
 }
 $("#font-up").addEventListener("click", () => setFont(0.08));
 $("#font-down").addEventListener("click", () => setFont(-0.08));
 setFont(0);
+applyPrefs();
+
+// Mở, đóng bảng tùy chỉnh
+const panel = $("#reader-panel");
+const panelBtn = $("#reader-settings-btn");
+function setPanel(open) {
+  panel.hidden = !open;
+  panelBtn.setAttribute("aria-expanded", open ? "true" : "false");
+}
+panelBtn.addEventListener("click", (ev) => { ev.stopPropagation(); setPanel(panel.hidden); });
+document.addEventListener("click", (ev) => {
+  if (!panel.hidden && !panel.contains(ev.target) && ev.target !== panelBtn) setPanel(false);
+});
+
+// Thông báo ngắn ở cuối màn hình (vd. khi đổi chủ đề bằng phím)
+let toastTimer = null;
+function toast(text) {
+  let el = $("#toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "toast";
+    el.className = "toast";
+    el.setAttribute("role", "status");
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 1400);
+}
 
 // ------------------------------------------------------------------ toàn màn hình
 
@@ -524,13 +631,42 @@ document.addEventListener("fullscreenchange", () => {
   if (!document.fullscreenElement) setFullscreenLayout(false);
 });
 
+// Thanh công cụ tự thu lên khi cuộn xuống đọc ở chế độ toàn màn hình, hiện lại khi cuộn lên
+// hoặc khi đưa chuột lên sát mép trên.
+let lastScroll = window.scrollY;
+window.addEventListener("scroll", () => {
+  const bar = $("#reader-view .toolbar");
+  if (!bar) return;
+  const y = window.scrollY;
+  const fullscreen = document.body.classList.contains("fullscreen");
+  if (!fullscreen || y < 80 || !panel.hidden) bar.classList.remove("tucked");
+  else if (y > lastScroll + 6) bar.classList.add("tucked");
+  else if (y < lastScroll - 6) bar.classList.remove("tucked");
+  lastScroll = y;
+}, { passive: true });
+document.addEventListener("mousemove", (ev) => {
+  if (ev.clientY < 70) { const bar = $("#reader-view .toolbar"); if (bar) bar.classList.remove("tucked"); }
+}, { passive: true });
+
+function openShortcuts() {
+  const dlg = $("#shortcuts");
+  if (!dlg.open) dlg.showModal();
+}
+
 document.addEventListener("keydown", (ev) => {
-  if (!state.book || $("#dialog").open) return;
-  if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+  if ($("#dialog").open || $("#shortcuts").open) return;
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (ev.key === "Escape" && !panel.hidden) { setPanel(false); panelBtn.focus(); return; }
+  if (ev.key === "?") { ev.preventDefault(); openShortcuts(); return; }
+  if (!state.book) return;
   if (ev.key === "ArrowLeft" && state.page > 1) loadPage(state.page - 1);
   if (ev.key === "ArrowRight" && state.page < state.book.page_count) loadPage(state.page + 1);
   if (ev.key === "Escape") { state.selected.clear(); renderPage(); }
-  if ((ev.key === "f" || ev.key === "F") && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { ev.preventDefault(); toggleFullscreen(); }
+  if (ev.key === "f" || ev.key === "F") { ev.preventDefault(); toggleFullscreen(); }
+  if (ev.key === "t" || ev.key === "T") { ev.preventDefault(); cycleTheme(); }
+  if (ev.key === "+" || ev.key === "=") { ev.preventDefault(); setFont(0.08); }
+  if (ev.key === "-" || ev.key === "_") { ev.preventDefault(); setFont(-0.08); }
   if (ev.key === "Escape" && document.body.classList.contains("fullscreen") && !document.fullscreenElement) setFullscreenLayout(false);
 });
 
