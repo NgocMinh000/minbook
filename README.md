@@ -2,7 +2,9 @@
 
 Web đọc sách theo từng trang, có cách dịch từng đoạn **đúng ngữ cảnh và đúng thuật ngữ chuyên ngành** bằng Claude Duet.
 
-MinBook không gọi API nào. Khi cần dịch, bạn bấm **Sao chép để dịch**: MinBook soạn sẵn một lời nhắn gồm đoạn cần dịch, ngữ cảnh xung quanh, chuyên ngành và bảng thuật ngữ của sách. Bạn dán lời nhắn vào Claude Duet, sao chép câu trả lời rồi bấm **Dán bản dịch**. Bản dịch được lưu cạnh từng đoạn, thuật ngữ mới được thêm vào bảng để các trang sau dịch thống nhất.
+Mặc định MinBook không gọi API nào. Khi cần dịch, bạn bấm **Sao chép để dịch**: MinBook soạn sẵn một lời nhắn gồm đoạn cần dịch, ngữ cảnh xung quanh, chuyên ngành và bảng thuật ngữ của sách. Bạn dán lời nhắn vào Claude Duet, sao chép câu trả lời rồi bấm **Dán bản dịch**. Bản dịch được lưu cạnh từng đoạn, thuật ngữ mới được thêm vào bảng để các trang sau dịch thống nhất.
+
+Nếu đặt khóa API của OpenAI trong `.env`, MinBook hiện thêm nút **Dịch tự động**: gửi đúng lời nhắn đó tới API và lưu bản dịch ngay, không cần sao chép và dán.
 
 ## Tính năng
 
@@ -17,6 +19,7 @@ MinBook không gọi API nào. Khi cần dịch, bạn bấm **Sao chép để d
   - Dán câu trả lời: MinBook tách theo số đoạn, lưu bản dịch, đọc mục `THUẬT NGỮ:` và thêm thuật ngữ mới vào bảng (đánh dấu ✦).
   - Bấm đúp vào bản dịch để sửa tay; để trống rồi lưu để xóa.
   - Đổi chuyên ngành hoặc ngôn ngữ đích thì bản dịch cũ hiện màu cam (cần dịch lại).
+- **Dịch tự động qua API** (tùy chọn): khi có `OPENAI_API_KEY`, nút **Dịch tự động** gửi lời nhắn có ngữ cảnh tới API Chat Completions của OpenAI, rồi lưu bản dịch và thuật ngữ mới như khi dán tay. Dùng thư viện chuẩn của Python, không cần cài thêm gói.
 - **Bảng thuật ngữ** riêng cho từng sách, sửa được trong mục *Cài đặt & thuật ngữ*.
 - **Tìm trong sách** (không phân biệt hoa thường và dấu tiếng Việt), **dấu trang**.
 
@@ -60,6 +63,16 @@ Cần lấy chữ của cả trang để dùng chỗ khác? Bấm **Sao chép c�
 3. Bấm **Sao chép để dịch** (các đoạn đã chọn, hoặc các đoạn chưa dịch), dán vào Claude Duet và gửi.
 4. Sao chép câu trả lời của Claude, quay lại MinBook, bấm **Dán bản dịch**, dán vào và bấm **Lưu bản dịch**.
 
+Có khóa API thì bước 3 và 4 gộp làm một: bấm **Dịch tự động** và chờ vài giây.
+
+### Bật dịch tự động
+
+1. Tạo khóa API trên trang dành cho nhà phát triển của OpenAI. API tính tiền theo lượng chữ gửi đi và nhận về, tách riêng với gói ChatGPT Plus.
+2. Thêm vào `.env`: `OPENAI_API_KEY=sk-...` (có thể đổi mô hình bằng `MINBOOK_OPENAI_MODEL`).
+3. Chạy lại MinBook. Nút **Dịch tự động** hiện cạnh **Sao chép để dịch**.
+
+Khóa API chỉ nằm trong máy chủ MinBook, không gửi về trình duyệt. Đừng đưa file `.env` lên Git.
+
 Mẹo: dịch theo thứ tự trang để lời nhắn luôn có bản dịch của trang trước làm ngữ cảnh, và bảng thuật ngữ được bổ sung dần.
 
 ## Giao diện và phông chữ
@@ -76,6 +89,10 @@ Thư viện có bìa sách màu (mỗi cuốn một màu cố định), thanh ti
 | `MINBOOK_PAGE_CHARS` | `2200` | Số ký tự tối đa mỗi trang với EPUB/TXT/MD |
 | `MINBOOK_MAX_UPLOAD_MB` | `200` | Dung lượng tải lên tối đa |
 | `MINBOOK_AUTO_GLOSSARY` | `1` | Tự thêm thuật ngữ từ câu trả lời đã dán vào bảng |
+| `OPENAI_API_KEY` | (trống) | Khóa API của OpenAI; có khóa thì bật nút **Dịch tự động** |
+| `MINBOOK_OPENAI_MODEL` | `gpt-6.2-sol` | Mô hình dùng để dịch tự động |
+| `MINBOOK_OPENAI_BASE_URL` | `https://api.openai.com/v1` | Đổi khi dùng máy chủ tương thích API OpenAI khác |
+| `MINBOOK_OPENAI_TIMEOUT` | `180` | Thời gian chờ mỗi lần gọi API (giây) |
 
 ## Giới hạn hiện tại
 
@@ -93,6 +110,7 @@ minbook/
   app.py       # API FastAPI và phục vụ giao diện
   books.py     # đọc PDF (pypdfium2), EPUB (zip + BeautifulSoup), TXT/MD; chia trang
   prompt.py    # soạn lời nhắn dịch theo ngữ cảnh, tách câu trả lời đã dán
+  translator.py # gửi lời nhắn tới API Chat Completions (dịch tự động)
   store.py     # SQLite: sách, cài đặt, thuật ngữ, bản dịch, dấu trang; tìm kiếm
   config.py    # đọc .env
 static/        # giao diện (HTML/CSS/JS thuần, không cần build)
@@ -116,5 +134,7 @@ python -m pytest -q
 | `GET` | `/api/books/{id}/pages/{n}/figures/{i}` | Ảnh của hình (đoạn `kind: "img"`) thứ `i` trên trang |
 | `POST` | `/api/books/{id}/prompt` | Soạn lời nhắn dịch (`{"page": n, "indices": [..] }`) |
 | `POST` | `/api/books/{id}/paste` | Lưu câu trả lời đã dán (`{"page", "indices", "text"}`) |
+| `POST` | `/api/books/{id}/auto-translate` | Dịch tự động qua API (`{"page": n, "indices": [..] }`, bỏ `indices` để dịch các đoạn chưa dịch) |
+| `GET` | `/api/features` | Cho biết có bật dịch tự động không và mô hình đang dùng |
 | `GET/PUT` | `/api/books/{id}/glossary` | Bảng thuật ngữ |
 | `GET` | `/api/books/{id}/search?q=` | Tìm trong sách |

@@ -1,4 +1,5 @@
-// MinBook: giao diện đọc sách theo trang, dịch bằng cách sao chép sang Claude Duet và dán lại.
+// MinBook: giao diện đọc sách theo trang, dịch bằng cách sao chép sang Claude Duet và dán lại,
+// hoặc dịch tự động qua API khi máy chủ có khóa API.
 "use strict";
 
 const $ = (sel) => document.querySelector(sel);
@@ -377,6 +378,38 @@ async function copyPrompt(indices, btn) {
 $("#copy-prompt").addEventListener("click", () => {
   const indices = state.selected.size ? [...state.selected].sort((a, b) => a - b) : null;
   copyPrompt(indices, $("#copy-prompt"));
+});
+
+// Dịch tự động qua API (chỉ hiện khi máy chủ có khóa API)
+api("/api/features").then((f) => {
+  const btn = $("#auto-translate");
+  if (f.auto_translate) { btn.hidden = false; btn.title += ` (mô hình ${f.model})`; }
+}).catch(() => {});
+
+$("#auto-translate").addEventListener("click", async () => {
+  const btn = $("#auto-translate");
+  if (btn.disabled) return;
+  const page = state.page;
+  const indices = state.selected.size ? [...state.selected].sort((a, b) => a - b) : null;
+  const label = btn.querySelector("span");
+  btn.disabled = true;
+  label.textContent = "Đang dịch…";
+  try {
+    const res = await api(`/api/books/${state.book.id}/auto-translate`, jsonBody("POST", { page, indices }));
+    let msg = `Đã dịch tự động ${res.saved.length} đoạn trên trang ${page}.`;
+    if (res.missing.length) msg += ` Chưa có bản dịch cho đoạn ${res.missing.map((i) => `[${i}]`).join(", ")}.`;
+    if (res.new_terms.length) msg += ` Thêm ${res.new_terms.length} thuật ngữ: ${res.new_terms.map((t) => `${t.source} → ${t.target}`).join("; ")}.`;
+    notice(msg, false, 9000);
+    if (state.page === page) {
+      state.selected.clear();
+      await loadPage(page);
+    }
+  } catch (err) {
+    notice(err.message, true, 12000);
+  } finally {
+    btn.disabled = false;
+    label.textContent = "Dịch tự động";
+  }
 });
 
 // Chữ gốc của mọi đoạn trên trang, bỏ ảnh, biểu đồ và chữ trong bảng; không kèm lời nhắn dịch

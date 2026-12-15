@@ -17,6 +17,7 @@ from .books import detect_format, load_book, render_pdf_figure, render_pdf_page
 from .config import Settings, load_settings
 from .prompt import PromptRequest, build_prompt, parse_reply
 from .store import Store, text_key
+from . import translator
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -218,35 +219,57 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # ------------------------------------------------------------ dịch qua Claude Duet
 
-    @app.post("/api/books/{book_id}/prompt")
-    def make_prompt(book_id: str, body: PromptBody) -> dict:
-        """Soạn lời nhắn có ngữ cảnh để người đọc dán vào Claude Duet."""
+    def _build(book_id: str, number: int, wanted: list[int] | None) -> tuple[dict, dict, list[int], str]:
+        """Soạn lời nhắn có ngữ cảnh cho các đoạn cần dịch trên một trang."""
         book = _book(book_id)
-        page = _page(book_id, body.page)
+        page = _page(book_id, number)
         n = len(page["paragraphs"])
-        saved = store.translations(book_id, body.page)
+        saved = store.translations(book_id, number)
         textual = [i for i, p in enumerate(page["paragraphs"]) if p["kind"] != "img"]
-        if body.indices is None:
+        if wanted is None:
             indices = [i for i in textual if i not in saved] or textual
         else:
-            if any(i < 0 or i >= n for i in body.indices):
+            if any(i < 0 or i >= n for i in wanted):
                 raise HTTPException(400, "Số đoạn không hợp lệ")
-            indices = sorted(set(body.indices) & set(textual))
+            indices = sorted(set(wanted) & set(textual))
         if not indices:
             raise HTTPException(400, "Trang này không có đoạn chữ nào để dịch")
-        prev_page = store.page(book_id, body.page - 1) if body.page > 1 else None
+        prev_page = store.page(book_id, number - 1) if number > 1 else None
         req = PromptRequest(
             book=book,
             glossary=store.glossary(book_id),
             page=page,
             indices=indices,
             prev_page=prev_page,
-            next_page=store.page(book_id, body.page + 1),
-            prev_translations={i: t["translation"] for i, t in store.translations(book_id, body.page - 1).items()}
+            next_page=store.page(book_id, number + 1),
+            prev_translations={i: t["translation"] for i, t in store.translations(book_id, number - 1).items()}
             if prev_page else {},
             page_translations={i: t["translation"] for i, t in saved.items()},
         )
-        return {"page": body.page, "indices": indices, "prompt": build_prompt(req)}
+        return book, page, indices, build_prompt(req)
+
+    def _save_reply(book_id: str, book: dict, page: dict, number: int, indices: list[int], text: str) -> dict:
+        """Tách câu trả lời theo số đoạn [n], lưu bản dịch và thuật ngữ mới."""
+        items, terms = parse_reply(text, indices)
+        if not items:
+            raise HTTPException(
+                422,
+                "Không tìm thấy bản dịch nào. Câu trả lời cần có dạng \"[số đoạn] bản dịch\" như lời nhắn đã yêu cầu.",
+            )
+        for i, t in items.items():
+            store.save_translation(book_id, number, i, text_key(page["paragraphs"][i]["text"], book["settings"]), t)
+        new_terms = store.add_terms(book_id, terms) if settings.auto_glossary else []
+        return {
+            "saved": sorted(items),
+            "missing": [i for i in indices if i not in items],
+            "new_terms": new_terms,
+        }
+
+    @app.post("/api/books/{book_id}/prompt")
+    def make_prompt(book_id: str, body: PromptBody) -> dict:
+        """Soạn lời nhắn có ngữ cảnh để người đọc dán vào Claude Duet."""
+        _, _, indices, prompt = _build(book_id, body.page, body.indices)
+        return {"page": body.page, "indices": indices, "prompt": prompt}
 
     @app.post("/api/books/{book_id}/paste")
     def paste_reply(book_id: str, body: PasteBody) -> dict:
@@ -257,20 +280,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         indices = sorted({i for i in body.indices if 0 <= i < n and page["paragraphs"][i]["kind"] != "img"})
         if not indices:
             raise HTTPException(400, "Không có đoạn nào để nhận bản dịch")
-        items, terms = parse_reply(body.text, indices)
-        if not items:
-            raise HTTPException(
-                422,
-                "Không tìm thấy bản dịch nào. Câu trả lời cần có dạng \"[số đoạn] bản dịch\" như lời nhắn đã yêu cầu.",
-            )
-        for i, text in items.items():
-            store.save_translation(book_id, body.page, i, text_key(page["paragraphs"][i]["text"], book["settings"]), text)
-        new_terms = store.add_terms(book_id, terms) if settings.auto_glossary else []
-        return {
-            "saved": sorted(items),
-            "missing": [i for i in indices if i not in items],
-            "new_terms": new_terms,
-        }
+        return _save_reply(book_id, book, page, body.page, indices, body.text)
+
+    # ------------------------------------------------------------ dịch tự động qua API
+
+    @app.get("/api/features")
+    def features() -> dict:
+        """Cho giao diện biết có bật dịch tự động không (không trả khóa API)."""
+        return {"auto_translate": bool(settings.openai_api_key), "model": settings.openai_model}
+
+    @app.post("/api/books/{book_id}/auto-translate")
+    def auto_translate(book_id: str, body: PromptBody) -> dict:
+        """Soạn lời nhắn như "Sao chép để dịch", gửi tới API, rồi lưu bản dịch như "Dán bản dịch"."""
+        if not settings.openai_api_key:
+            raise HTTPException(400, "Chưa bật dịch tự động. Đặt OPENAI_API_KEY trong file .env rồi chạy lại MinBook.")
+        book, page, indices, prompt = _build(book_id, body.page, body.indices)
+        try:
+            reply = translator.call_openai(prompt, settings)
+        except translator.TranslateError as err:
+            raise HTTPException(err.status, str(err)) from err
+        return {"page": body.page, "indices": indices, **_save_reply(book_id, book, page, body.page, indices, reply)}
 
     @app.put("/api/books/{book_id}/pages/{number}/translations/{index}")
     def edit_translation(book_id: str, number: int, index: int, body: TranslationEdit) -> dict:

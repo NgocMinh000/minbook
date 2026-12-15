@@ -1,7 +1,8 @@
 """Soạn lời nhắn dịch theo ngữ cảnh (để dán vào Claude Duet) và đọc lại câu trả lời.
 
-MinBook không gọi API nào. Người đọc bấm "Sao chép để dịch", dán vào Claude Duet,
-rồi dán câu trả lời ngược lại vào sách. Lời nhắn gồm:
+Cách mặc định không gọi API: người đọc bấm "Sao chép để dịch", dán vào Claude Duet,
+rồi dán câu trả lời ngược lại vào sách. Nút "Dịch tự động" (translator.py)
+gửi đúng lời nhắn này tới API và đọc câu trả lời bằng cùng parse_reply. Lời nhắn gồm:
 - thông tin sách (tên, chuyên ngành, ngôn ngữ, văn phong) và bảng thuật ngữ;
 - cuối trang trước (kèm bản dịch đã có), toàn bộ trang hiện tại, đầu trang sau;
 - các đoạn cần dịch, đánh số [n], và định dạng trả lời cố định để dán lại được.

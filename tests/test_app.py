@@ -168,3 +168,90 @@ def test_figures_served_and_not_sent_for_translation(client: TestClient, tmp_pat
     n, i = found[0]
     r = client.get(f"/api/books/{ebook['id']}/pages/{n}/figures/{i}")
     assert r.status_code == 200 and r.content == b"\x89PNG data" and r.headers["content-type"] == "image/png"
+
+
+def test_auto_translate_off_without_key(client: TestClient):
+    assert client.get("/api/features").json()["auto_translate"] is False
+    book = upload_txt(client, SAMPLE)
+    res = client.post(f"/api/books/{book['id']}/auto-translate", json={"page": 1})
+    assert res.status_code == 400
+    assert "OPENAI_API_KEY" in res.json()["detail"]
+
+
+def _fake_openai(status: int, reply: str):
+    """Máy chủ giả lập API Chat Completions; ghi lại yêu cầu nhận được."""
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen: dict = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            seen["path"] = self.path
+            seen["auth"] = self.headers.get("Authorization")
+            seen["body"] = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if status == 200:
+                out = {"choices": [{"message": {"role": "assistant", "content": reply}}]}
+            else:
+                out = {"error": {"message": "bad key"}}
+            data = json.dumps(out).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, seen
+
+
+def _api_client(tmp_path: Path, port: int) -> TestClient:
+    settings = Settings(data_dir=tmp_path / "data", auto_glossary=True, page_chars=200, max_upload_mb=5,
+                        openai_api_key="sk-test", openai_model="test-model",
+                        openai_base_url=f"http://127.0.0.1:{port}/v1", openai_timeout=10)
+    settings.data_dir.mkdir()
+    return TestClient(create_app(settings))
+
+
+def test_auto_translate_sends_prompt_and_saves_reply(tmp_path: Path):
+    reply = "[1] Hạ gradient cực tiểu hóa hàm mất mát.\n[2] Tốc độ học điều khiển độ dài bước.\n" \
+            "THUẬT NGỮ:\n- learning rate => tốc độ học"
+    server, seen = _fake_openai(200, reply)
+    try:
+        client = _api_client(tmp_path, server.server_port)
+        assert client.get("/api/features").json() == {"auto_translate": True, "model": "test-model"}
+        bid = upload_txt(client, SAMPLE)["id"]
+        res = client.post(f"/api/books/{bid}/auto-translate", json={"page": 1, "indices": [1, 2]})
+        assert res.status_code == 200, res.text
+        out = res.json()
+        assert out["saved"] == [1, 2] and out["missing"] == []
+        assert [t["source"] for t in out["new_terms"]] == ["learning rate"]
+        # Gửi đúng lời nhắn như "Sao chép để dịch", đúng khóa và mô hình
+        prompt = client.post(f"/api/books/{bid}/prompt", json={"page": 1, "indices": [1, 2]}).json()["prompt"]
+        assert seen["path"] == "/v1/chat/completions"
+        assert seen["auth"] == "Bearer sk-test"
+        assert seen["body"]["model"] == "test-model"
+        assert seen["body"]["messages"][0]["content"].split("=== BẢNG THUẬT NGỮ ===")[0] == \
+            prompt.split("=== BẢNG THUẬT NGỮ ===")[0]
+        page = client.get(f"/api/books/{bid}/pages/1").json()
+        assert page["paragraphs"][1]["translation"] == "Hạ gradient cực tiểu hóa hàm mất mát."
+    finally:
+        server.shutdown()
+
+
+def test_auto_translate_reports_api_error(tmp_path: Path):
+    server, _ = _fake_openai(401, "")
+    try:
+        client = _api_client(tmp_path, server.server_port)
+        bid = upload_txt(client, SAMPLE)["id"]
+        res = client.post(f"/api/books/{bid}/auto-translate", json={"page": 1})
+        assert res.status_code == 502
+        assert "Khóa API không đúng" in res.json()["detail"]
+        assert client.get(f"/api/books/{bid}/pages/1").json()["paragraphs"][1]["translation"] is None
+    finally:
+        server.shutdown()
