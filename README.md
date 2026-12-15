@@ -13,6 +13,7 @@ Nếu đặt khóa API của OpenAI trong `.env`, MinBook hiện thêm nút **D�
   - **Ảnh và biểu đồ** hiện ngay trong trang đọc, đúng chỗ như trong file. Với PDF, MinBook tìm ảnh chụp và biểu đồ vẽ (cột, đường, sơ đồ) rồi cắt đúng vùng đó từ trang, kèm cả nhãn trục. Với EPUB, ảnh giữ đúng thứ tự trong chương. Bấm vào hình để phóng to. Hình không được đưa vào phần cần dịch; chú thích "Hình 1..." vẫn là đoạn chữ để dịch. Bảng trong PDF có khối nền bao cả chú thích "Table 1-2..." (hay gặp ở sách PDF chuyển từ EPUB, như sách O'Reilly) hiện như hình, đúng như trang gốc, còn chú thích vẫn để dịch. Bảng chỉ có đường kẻ hiện dạng chữ.
   - EPUB/TXT/MD được chia trang theo số ký tự (mặc định 2.200), không cắt ngang đoạn, mỗi chương EPUB bắt đầu trang mới.
 - Xem song song bản gốc và bản dịch, hoặc **chỉ xem bản dịch**. Chỉnh cỡ chữ. Tự nhớ trang đang đọc.
+- **Đọc toàn màn hình**: bấm nút ⛶ trên thanh công cụ hoặc phím **F**. Thanh trên cùng ẩn đi, trang đọc chiếm hết bề ngang; thoát bằng **F**, **Esc** hoặc bấm lại nút. Trình duyệt không hỗ trợ toàn màn hình (vd. Safari trên iPhone) vẫn có bố cục rộng này.
 - **Dịch theo ngữ cảnh qua Claude Duet**:
   - Chọn một hoặc nhiều đoạn (bấm, Shift + bấm để chọn liền), hoặc không chọn gì để lấy mọi đoạn chưa dịch trên trang.
   - Lời nhắn gồm: thông tin sách (chuyên ngành, ngôn ngữ, văn phong), bảng thuật ngữ, 3 đoạn cuối trang trước (kèm bản dịch đã có), cả trang hiện tại, 2 đoạn đầu trang sau, và yêu cầu trả lời theo dạng `[số đoạn] bản dịch` để dán lại được.

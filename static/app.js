@@ -138,6 +138,7 @@ function coverFor(id) {
 }
 
 async function showLibrary() {
+  if (document.body.classList.contains("fullscreen")) toggleFullscreen();
   state.book = null;
   state.page = 0;
   $("#book-title").textContent = "";
@@ -490,12 +491,47 @@ $("#font-up").addEventListener("click", () => setFont(0.08));
 $("#font-down").addEventListener("click", () => setFont(-0.08));
 setFont(0);
 
+// ------------------------------------------------------------------ toàn màn hình
+
+// Dùng Fullscreen API khi trình duyệt cho phép; nếu không (vd. Safari trên iPhone) vẫn bật bố cục
+// toàn màn hình: ẩn thanh trên cùng, trang đọc chiếm hết bề ngang.
+function setFullscreenLayout(on) {
+  document.body.classList.toggle("fullscreen", on);
+  const btn = $("#fullscreen");
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+  btn.title = on ? "Thoát toàn màn hình (F hoặc Esc)" : "Toàn màn hình (F)";
+}
+
+async function toggleFullscreen() {
+  const on = !document.body.classList.contains("fullscreen");
+  const root = document.documentElement;
+  if (on) {
+    setFullscreenLayout(true);
+    if (root.requestFullscreen && !document.fullscreenElement) {
+      try { await root.requestFullscreen({ navigationUI: "hide" }); } catch (_) {}
+    }
+  } else {
+    setFullscreenLayout(false);
+    if (document.fullscreenElement && document.exitFullscreen) {
+      try { await document.exitFullscreen(); } catch (_) {}
+    }
+  }
+}
+
+$("#fullscreen").addEventListener("click", toggleFullscreen);
+// Thoát bằng Esc hay nút của trình duyệt thì bỏ bố cục toàn màn hình theo
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement) setFullscreenLayout(false);
+});
+
 document.addEventListener("keydown", (ev) => {
   if (!state.book || $("#dialog").open) return;
   if (["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
   if (ev.key === "ArrowLeft" && state.page > 1) loadPage(state.page - 1);
   if (ev.key === "ArrowRight" && state.page < state.book.page_count) loadPage(state.page + 1);
   if (ev.key === "Escape") { state.selected.clear(); renderPage(); }
+  if ((ev.key === "f" || ev.key === "F") && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { ev.preventDefault(); toggleFullscreen(); }
+  if (ev.key === "Escape" && document.body.classList.contains("fullscreen") && !document.fullscreenElement) setFullscreenLayout(false);
 });
 
 // ------------------------------------------------------------------ tìm kiếm
