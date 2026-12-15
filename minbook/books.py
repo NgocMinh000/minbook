@@ -322,13 +322,34 @@ def _pdf_figures(page, lines: list[dict]) -> tuple[list[list[float]], list[dict]
         if w * h > 0.85 * page_area:
             continue  # nền cả trang
         if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE:
-            if w >= 24 and h >= 24:
+            # Ảnh dẹt nhưng rộng (vd một dòng token tô màu) vẫn là hình; biểu tượng nhỏ thì bỏ
+            if (w >= 24 and h >= 24) or (min(w, h) >= 12 and w * h >= 3000):
                 images.append([left, bottom, right, top])
         elif w < 2.5 or h < 2.5:
             if w < 0.8 * width and h < 0.8 * height:  # bỏ khung viền quanh cả trang
                 rules.append([left, bottom, right, top])  # đường kẻ: trục, viền bảng, gạch chân
         else:
             shapes.append([left, bottom, right, top])
+
+    # Nền tô sau chữ trong dòng (mã nguồn nội dòng như `4096`): cao cỡ một dòng chữ và nằm gọn
+    # trong dòng đó. Không phải hình; bỏ trước khi gom để không ghép thành "hình" giả.
+    # Dòng mà nền tô phủ gần hết bề ngang (vd hình minh họa token tô màu) là hình thật, giữ lại.
+    def _host_line(b: list[float]) -> int | None:
+        for i, l in enumerate(lines):
+            lh = l["top"] - l["bottom"]
+            if (b[3] - b[1] <= 2.2 * max(lh, l.get("size") or lh)
+                    and min(b[3], l["top"]) - max(b[1], l["bottom"]) >= 0.6 * lh
+                    and b[0] >= l["left"] - 6 and b[2] <= l["right"] + 6):
+                return i
+        return None
+
+    hosts = [_host_line(b) for b in shapes]
+    covered: dict[int, float] = {}
+    for b, i in zip(shapes, hosts):
+        if i is not None:
+            covered[i] = covered.get(i, 0) + (b[2] - b[0])
+    shapes = [b for b, i in zip(shapes, hosts)
+              if i is None or covered[i] >= 0.8 * (lines[i]["right"] - lines[i]["left"])]
 
     # Bảng có nền (thường gặp ở PDF chuyển từ EPUB): một khối nền bao cả chú thích "Table 1-2..."
     # và thân bảng. Lấy thân bảng (dưới chú thích) làm hình để hiện đúng như trang gốc;

@@ -196,3 +196,22 @@ def test_boxed_table_becomes_figure_and_caption_stays_text(tmp_path: Path):
     assert box[3] <= 650 and box[1] <= 425
     # Số chú thích lẻ không thành đoạn riêng
     assert "2" not in texts
+
+
+def test_inline_code_highlights_are_not_figures(tmp_path: Path):
+    """Nền tô sau mã nội dòng ở hai dòng liền nhau không được gom thành hình giả."""
+    from minbook.books import load_pdf
+    from tests.samples import make_pdf_raw, text_block
+
+    ops = "\n".join([
+        # Nền tô nhỏ quanh "4096" ở hai dòng liền nhau
+        "0.93 0.94 0.96 rg 230 704 60 22 re f 330 704 60 22 re f 200 678 60 22 re f",
+        text_block(72, 720, [
+            "These matrices have a 4096 by 4096 shape and each vector",
+            "has the dimension of 4096 in this example model here.",
+            "",
+        ]),
+    ])
+    paras = load_pdf(make_pdf_raw(tmp_path / "t.pdf", [ops]))[0]["paragraphs"]
+    assert [p["kind"] for p in paras] == ["p"]
+    assert paras[0]["text"].startswith("These matrices")
