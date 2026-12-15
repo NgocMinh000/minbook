@@ -139,6 +139,7 @@ function coverFor(id) {
 
 async function showLibrary() {
   if (document.body.classList.contains("fullscreen")) toggleFullscreen();
+  if (!$("#toc-drawer").hidden) setDrawer(false);
   state.book = null;
   state.page = 0;
   $("#book-title").textContent = "";
@@ -184,7 +185,7 @@ async function showLibrary() {
 }
 
 // Ô kéo thả file
-const fileInput = $("#upload-form").file;
+const fileInput = $('#upload-form input[name="file"]');
 const dropzone = $("#dropzone");
 fileInput.addEventListener("change", () => {
   const f = fileInput.files[0];
@@ -238,6 +239,10 @@ async function openBook(id, page) {
     $("#show-image").checked = isPdf && localStorage.getItem("minbook.showImage") === "1";
     $("#search-results").classList.add("hidden");
     $("#search-input").value = "";
+    state.translated = new Set(state.book.translated_pages || []);
+    state.toc = [];
+    setupScrubber();
+    loadToc();
   }
   if (!page) page = state.book.last_page || 1;
   await loadPage(page);
@@ -268,6 +273,17 @@ async function loadPage(number, focusIndex = null) {
   box.classList.remove("turn-next", "turn-prev");
   if (turn) { void box.offsetWidth; box.classList.add(turn); }
   updateBookmarkButton();
+  // Nhớ trang nào đã có bản dịch để tô trên thanh kéo và mục lục
+  if (state.translated) {
+    const has = state.data.paragraphs.some((p) => p.translation);
+    if (has !== state.translated.has(number)) {
+      if (has) state.translated.add(number); else state.translated.delete(number);
+      drawScrubMap();
+      renderToc();
+    }
+  }
+  updateScrubber();
+  markTocCurrent();
   if (focusIndex !== null) {
     const node = document.querySelector(`.para[data-index="${focusIndex}"]`);
     if (node) { node.scrollIntoView({ block: "center" }); node.classList.add("flash"); }
@@ -654,10 +670,11 @@ function openShortcuts() {
 }
 
 document.addEventListener("keydown", (ev) => {
-  if ($("#dialog").open || $("#shortcuts").open) return;
+  if ($("#dialog").open || $("#shortcuts").open || $("#palette").open) return;
   if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (ev.key === "Escape" && !panel.hidden) { setPanel(false); panelBtn.focus(); return; }
+  if (ev.key === "Escape" && !$("#toc-drawer").hidden) { setDrawer(false); $("#toc-btn").focus(); return; }
   if (ev.key === "?") { ev.preventDefault(); openShortcuts(); return; }
   if (!state.book) return;
   if (ev.key === "ArrowLeft" && state.page > 1) loadPage(state.page - 1);
@@ -665,9 +682,290 @@ document.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") { state.selected.clear(); renderPage(); }
   if (ev.key === "f" || ev.key === "F") { ev.preventDefault(); toggleFullscreen(); }
   if (ev.key === "t" || ev.key === "T") { ev.preventDefault(); cycleTheme(); }
+  if (ev.key === "m" || ev.key === "M") { ev.preventDefault(); setDrawer($("#toc-drawer").hidden); }
   if (ev.key === "+" || ev.key === "=") { ev.preventDefault(); setFont(0.08); }
   if (ev.key === "-" || ev.key === "_") { ev.preventDefault(); setFont(-0.08); }
   if (ev.key === "Escape" && document.body.classList.contains("fullscreen") && !document.fullscreenElement) setFullscreenLayout(false);
+});
+
+// ------------------------------------------------------------------ mục lục
+
+// Bỏ dấu tiếng Việt để lọc không phân biệt dấu ("chuong" khớp "Chương")
+function plain(text) {
+  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+}
+
+async function loadToc() {
+  const book = state.book;
+  try {
+    const toc = await api(`/api/books/${book.id}/toc`);
+    if (state.book !== book) return;
+    state.toc = toc;
+  } catch (_) {
+    state.toc = [];
+  }
+  renderToc();
+  drawScrubMap();
+}
+
+// Trang cuối của một mục: trước mục kế tiếp cùng cấp hoặc cấp cao hơn
+function tocEnd(i) {
+  const toc = state.toc;
+  for (let j = i + 1; j < toc.length; j++) {
+    if (toc[j].level <= toc[i].level) return Math.max(toc[i].page, toc[j].page - 1);
+  }
+  return state.book.page_count;
+}
+
+function currentTocIndex(page = state.page) {
+  let found = -1;
+  (state.toc || []).forEach((e, i) => { if (e.page <= page) found = i; });
+  return found;
+}
+
+function renderToc() {
+  const list = $("#toc-list");
+  if (!list || !state.book) return;
+  list.textContent = "";
+  const toc = state.toc || [];
+  const q = plain($("#toc-filter").value.trim());
+  const total = state.book.page_count;
+  const done = state.translated ? state.translated.size : 0;
+  $("#toc-meter").style.width = `${(done / Math.max(1, total)) * 100}%`;
+  $("#toc-meter-label").textContent = `Đã dịch ${done}/${total} trang`;
+  if (!toc.length) {
+    list.append(el("li", { class: "toc-empty muted small" }, "Sách này chưa có mục lục. Dùng thanh kéo trang hoặc Ctrl K để tìm chương."));
+    return;
+  }
+  let shown = 0;
+  toc.forEach((entry, i) => {
+    if (q && !plain(entry.title).includes(q)) return;
+    const end = tocEnd(i);
+    let count = 0;
+    for (let n = entry.page; n <= end; n++) if (state.translated && state.translated.has(n)) count++;
+    const span = end - entry.page + 1;
+    const pct = Math.round((count / span) * 100);
+    const badge = count === 0 ? null
+      : el("span", { class: `toc-badge${count === span ? " full" : ""}`, title: `Đã dịch ${count}/${span} trang` }, count === span ? "✓" : `${pct}%`);
+    const link = el("button", { type: "button", class: "toc-link", "data-index": String(i), onclick: () => { loadPage(entry.page); if (window.innerWidth < 1200) setDrawer(false); } },
+      el("span", { class: "toc-title" }, entry.title),
+      el("span", { class: "toc-page" }, String(entry.page)));
+    if (badge) link.append(badge);
+    list.append(el("li", { class: `toc-item lv${Math.min(entry.level, 3)}` }, link));
+    shown++;
+  });
+  if (!shown) list.append(el("li", { class: "toc-empty muted small" }, "Không có mục nào khớp."));
+  markTocCurrent();
+}
+
+function markTocCurrent() {
+  const idx = currentTocIndex();
+  document.querySelectorAll("#toc-list .toc-link").forEach((b) => {
+    const on = Number(b.dataset.index) === idx;
+    b.classList.toggle("current", on);
+    if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+  });
+  const entry = idx >= 0 ? state.toc[idx] : null;
+  $("#book-title").title = entry ? entry.title : "";
+}
+
+function setDrawer(open) {
+  const drawer = $("#toc-drawer");
+  drawer.hidden = !open;
+  $("#drawer-scrim").hidden = !open;
+  document.body.classList.toggle("drawer-open", open);
+  $("#toc-btn").setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) {
+    renderToc();
+    const cur = $("#toc-list .toc-link.current");
+    if (cur) cur.scrollIntoView({ block: "center" });
+  }
+}
+$("#toc-btn").addEventListener("click", () => setDrawer($("#toc-drawer").hidden));
+$("#toc-close").addEventListener("click", () => setDrawer(false));
+$("#drawer-scrim").addEventListener("click", () => setDrawer(false));
+$("#toc-filter").addEventListener("input", renderToc);
+
+// ------------------------------------------------------------------ thanh kéo trang
+
+function setupScrubber() {
+  const range = $("#scrub");
+  range.max = String(state.book.page_count);
+  $("#scrubber").classList.toggle("hidden", state.book.page_count < 2);
+  drawScrubMap();
+}
+
+function updateScrubber() {
+  const range = $("#scrub");
+  range.value = String(state.page);
+  const pct = state.book.page_count > 1 ? ((state.page - 1) / (state.book.page_count - 1)) * 100 : 0;
+  $("#scrub-fill").style.width = `${pct}%`;
+  const done = state.translated ? state.translated.size : 0;
+  $("#scrub-stats").textContent = `Đã dịch ${done}/${state.book.page_count} trang`;
+}
+
+// Vẽ bản đồ cả cuốn: vạch chương, trang đã dịch, dấu trang
+function drawScrubMap() {
+  const canvas = $("#scrub-map");
+  if (!canvas || !state.book) return;
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(rect.width * dpr));
+  const h = Math.max(1, Math.round(rect.height * dpr));
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  const total = state.book.page_count;
+  const x = (n) => ((n - 1) / Math.max(1, total - 1)) * (w - 1);
+  const cell = Math.max(dpr, w / total);
+  ctx.fillStyle = css.getPropertyValue("--sage").trim() || "#7a9a7e";
+  for (const n of state.translated || []) ctx.fillRect(x(n) - cell / 2, 0, cell, h);
+  ctx.fillStyle = css.getPropertyValue("--muted-2").trim() || "#999";
+  for (const e of state.toc || []) if (e.level === 0) ctx.fillRect(Math.round(x(e.page)), h * 0.15, dpr, h * 0.7);
+  ctx.fillStyle = css.getPropertyValue("--accent").trim() || "#c96442";
+  for (const b of state.book.bookmarks || []) {
+    ctx.beginPath(); ctx.arc(x(b.page), h / 2, 2.4 * dpr, 0, Math.PI * 2); ctx.fill();
+  }
+}
+window.addEventListener("resize", () => { if (state.book) drawScrubMap(); });
+
+function showScrubTip(page, clientX) {
+  const tip = $("#scrub-tip");
+  const box = $("#scrubber").getBoundingClientRect();
+  const idx = currentTocIndex(page);
+  $("#scrub-tip-page").textContent = `Trang ${page}`;
+  $("#scrub-tip-title").textContent = idx >= 0 ? state.toc[idx].title : "";
+  tip.hidden = false;
+  const left = Math.max(80, Math.min(box.width - 80, clientX - box.left));
+  tip.style.left = `${left}px`;
+}
+function hideScrubTip() { $("#scrub-tip").hidden = true; }
+
+function pageAt(clientX) {
+  const r = $("#scrub").getBoundingClientRect();
+  const t = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
+  return Math.round(1 + t * (state.book.page_count - 1));
+}
+$("#scrub").addEventListener("pointermove", (ev) => { if (state.book) showScrubTip(pageAt(ev.clientX), ev.clientX); });
+$("#scrub").addEventListener("pointerleave", hideScrubTip);
+$("#scrub").addEventListener("input", (ev) => {
+  const n = Number(ev.target.value);
+  const r = ev.target.getBoundingClientRect();
+  showScrubTip(n, r.left + ((n - 1) / Math.max(1, state.book.page_count - 1)) * r.width);
+});
+$("#scrub").addEventListener("change", (ev) => { hideScrubTip(); loadPage(Number(ev.target.value)); });
+
+// ------------------------------------------------------------------ bảng lệnh nhanh (Ctrl K)
+
+const palette = { items: [], active: 0 };
+
+function paletteActions() {
+  const acts = [
+    { label: "Chủ đề sáng", hint: "Giao diện", icon: "sun", run: () => setPref("theme", "light") },
+    { label: "Chủ đề giấy ngà", hint: "Giao diện", icon: "book-open", run: () => setPref("theme", "sepia") },
+    { label: "Chủ đề tối", hint: "Giao diện", icon: "moon", run: () => setPref("theme", "dark") },
+    { label: "Theo chủ đề của máy", hint: "Giao diện", icon: "sun", run: () => setPref("theme", "auto") },
+    { label: "Phím tắt", hint: "Trợ giúp", icon: "keyboard", run: () => openShortcuts() },
+  ];
+  if (state.book && !$("#reader-view").classList.contains("hidden")) {
+    acts.unshift(
+      { label: "Mở mục lục", hint: "Sách", icon: "table-of-contents", run: () => setDrawer(true) },
+      { label: "Đọc toàn màn hình", hint: "Sách", icon: "maximize", run: () => toggleFullscreen() },
+      { label: "Bật, tắt chỉ bản dịch", hint: "Sách", icon: "languages", run: () => { const c = $("#hide-original"); c.checked = !c.checked; renderPage(); } },
+      { label: "Dấu trang này", hint: "Sách", icon: "bookmark", run: () => $("#bookmark").click() },
+      { label: "Sao chép để dịch", hint: "Dịch", icon: "copy", run: () => $("#copy-prompt").click() },
+      { label: "Dán bản dịch", hint: "Dịch", icon: "clipboard-paste", run: () => $("#paste-reply").click() },
+      { label: "Về thư viện", hint: "Sách", icon: "arrow-left", run: () => { location.hash = "#/"; } },
+    );
+  }
+  return acts;
+}
+
+function paletteItems(query) {
+  const q = plain(query.trim());
+  const items = [];
+  const inReader = state.book && !$("#reader-view").classList.contains("hidden");
+  if (inReader) {
+    const num = Number(query.trim().replace(/^(trang|p\.?)\s*/i, ""));
+    if (query.trim() && Number.isInteger(num) && num >= 1 && num <= state.book.page_count) {
+      const idx = currentTocIndex(num);
+      items.push({ label: `Tới trang ${num}`, hint: idx >= 0 ? state.toc[idx].title : "", icon: "corner-down-left", run: () => loadPage(num) });
+    }
+    const chapters = (state.toc || []).filter((e) => !q || plain(e.title).includes(q));
+    for (const e of chapters.slice(0, q ? 40 : 12)) {
+      items.push({ label: e.title, hint: `Trang ${e.page}`, icon: "book-open", level: e.level, run: () => loadPage(e.page) });
+    }
+  }
+  for (const a of paletteActions()) if (!q || plain(a.label).includes(q) || plain(a.hint).includes(q)) items.push(a);
+  return items;
+}
+
+function iconNode(name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "ic");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(ns, "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+function renderPalette() {
+  const list = $("#palette-list");
+  list.textContent = "";
+  palette.items = paletteItems($("#palette-input").value);
+  palette.active = Math.min(palette.active, Math.max(0, palette.items.length - 1));
+  if (!palette.items.length) {
+    list.append(el("li", { class: "palette-empty muted small" }, "Không tìm thấy. Thử gõ số trang hoặc một từ trong tên chương."));
+    return;
+  }
+  palette.items.forEach((item, i) => {
+    const li = el("li", { role: "option", class: `palette-item${i === palette.active ? " active" : ""}${item.level ? " sub" : ""}`,
+      "aria-selected": i === palette.active ? "true" : "false",
+      onclick: () => runPalette(i), onmousemove: () => { if (palette.active !== i) { palette.active = i; highlightPalette(); } } },
+      iconNode(item.icon || "command"),
+      el("span", { class: "pi-label" }, item.label),
+      el("span", { class: "pi-hint" }, item.hint || ""));
+    list.append(li);
+  });
+}
+
+function highlightPalette() {
+  document.querySelectorAll("#palette-list .palette-item").forEach((li, i) => {
+    li.classList.toggle("active", i === palette.active);
+    li.setAttribute("aria-selected", i === palette.active ? "true" : "false");
+    if (i === palette.active) li.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function runPalette(i) {
+  const item = palette.items[i];
+  $("#palette").close();
+  if (item) item.run();
+}
+
+function openPalette() {
+  const dlg = $("#palette");
+  if (dlg.open) return;
+  $("#palette-input").value = "";
+  palette.active = 0;
+  renderPalette();
+  dlg.showModal();
+  $("#palette-input").focus();
+}
+$("#palette-input").addEventListener("input", () => { palette.active = 0; renderPalette(); });
+$("#palette-input").addEventListener("keydown", (ev) => {
+  if (ev.key === "ArrowDown") { ev.preventDefault(); palette.active = Math.min(palette.items.length - 1, palette.active + 1); highlightPalette(); }
+  else if (ev.key === "ArrowUp") { ev.preventDefault(); palette.active = Math.max(0, palette.active - 1); highlightPalette(); }
+  else if (ev.key === "Enter") { ev.preventDefault(); runPalette(palette.active); }
+});
+$("#palette").addEventListener("click", (ev) => { if (ev.target === $("#palette")) $("#palette").close(); });
+$(".search-kbd").addEventListener("click", (ev) => { ev.preventDefault(); openPalette(); });
+document.addEventListener("keydown", (ev) => {
+  if ((ev.ctrlKey || ev.metaKey) && (ev.key === "k" || ev.key === "K")) { ev.preventDefault(); openPalette(); }
 });
 
 // ------------------------------------------------------------------ tìm kiếm
@@ -698,7 +996,6 @@ async function runSearch(q) {
 
 function updateBookmarkButton() {
   const marked = (state.book.bookmarks || []).some((b) => b.page === state.page);
-  $("#bookmark").textContent = marked ? "★" : "☆";
   $("#bookmark").classList.toggle("on", marked);
   $("#bookmark").title = marked ? "Bỏ dấu trang này" : "Đánh dấu trang này";
 }
@@ -708,6 +1005,7 @@ $("#bookmark").addEventListener("click", async () => {
   const url = `/api/books/${state.book.id}/bookmarks/${state.page}`;
   state.book.bookmarks = marked ? await api(url, { method: "DELETE" }) : await api(url, jsonBody("PUT", { note: "" }));
   updateBookmarkButton();
+  drawScrubMap();
   if (!marked) { const b = $("#bookmark"); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); }
 });
 
@@ -720,7 +1018,7 @@ $("#open-settings").addEventListener("click", async () => {
   for (const k of ["domain", "source_lang", "target_lang", "style"]) form[k].value = book.settings[k] || "";
   const list = $("#bookmark-list");
   list.replaceChildren();
-  if (!book.bookmarks.length) list.append(el("li", { class: "muted small" }, "Chưa có dấu trang. Bấm ☆ trên thanh công cụ để thêm."));
+  if (!book.bookmarks.length) list.append(el("li", { class: "muted small" }, "Chưa có dấu trang. Bấm biểu tượng dấu trang trên thanh công cụ để thêm."));
   for (const b of book.bookmarks) {
     list.append(el("li", {}, el("a", { href: "#", onclick: (ev) => { ev.preventDefault(); $("#settings-panel").classList.add("hidden"); loadPage(b.page); } }, `Trang ${b.page}`)));
   }

@@ -255,3 +255,13 @@ def test_auto_translate_reports_api_error(tmp_path: Path):
         assert client.get(f"/api/books/{bid}/pages/1").json()["paragraphs"][1]["translation"] is None
     finally:
         server.shutdown()
+
+
+def test_toc_from_headings(client: TestClient):
+    book = upload_txt(client, SAMPLE + "\n\n# Chapter 2\n\nLast words here.")
+    toc = client.get(f"/api/books/{book['id']}/toc").json()
+    titles = [e["title"] for e in toc]
+    assert titles[0] == "Chapter 1" and titles[-1] == "Chapter 2"
+    assert toc[0]["page"] == 1 and toc[-1]["page"] > 1
+    # lần sau đọc từ bản đã lưu
+    assert client.get(f"/api/books/{book['id']}/toc").json() == toc

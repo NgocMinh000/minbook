@@ -716,6 +716,46 @@ def paginate(chapters: list[list[Paragraph]], page_chars: int) -> list[dict]:
     return pages or [{"page": 1, "paragraphs": []}]
 
 
+def pdf_outline(path: Path) -> list[dict]:
+    """Mục lục có sẵn trong PDF (bookmark): [{title, page, level}], trang tính từ 1."""
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(str(path))
+    try:
+        entries = []
+        for item in pdf.get_toc(max_depth=4):
+            dest = item.get_dest()
+            index = dest.get_index() if dest is not None else None
+            title = _clean(item.get_title() or "")
+            if index is None or not title:
+                continue
+            entries.append({"title": title, "page": int(index) + 1, "level": int(item.level)})
+        return entries
+    finally:
+        pdf.close()
+
+
+def headings_outline(pages: list[dict]) -> list[dict]:
+    """Mục lục dựng từ các tiêu đề đã nhận ra trên từng trang (dùng khi file không có mục lục)."""
+    entries = []
+    for page in pages:
+        for para in page["paragraphs"]:
+            if para["kind"] == "h" and para["text"].strip():
+                entries.append({"title": para["text"].strip()[:160], "page": page["page"], "level": 0})
+    return entries
+
+
+def book_outline(path: Path | None, fmt: str, pages: list[dict]) -> list[dict]:
+    if fmt == "pdf" and path is not None and path.is_file():
+        try:
+            entries = pdf_outline(path)
+        except Exception:  # file hỏng phần mục lục: vẫn dựng từ tiêu đề
+            entries = []
+        if entries:
+            return entries
+    return headings_outline(pages)
+
+
 def load_book(path: Path, fmt: str, page_chars: int) -> tuple[list[dict], str | None]:
     """Trả về (danh sách trang, tiêu đề đọc được từ file nếu có)."""
     if fmt == "pdf":

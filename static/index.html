@@ -18,6 +18,36 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <!-- Biểu tượng Lucide (lucide.dev), giấy phép ISC: xem static/vendor/LUCIDE-LICENSE -->
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z" /></symbol>
+  <symbol id="i-bookmark-check" viewBox="0 0 24 24"><path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z" /> <path d="m9 10 2 2 4-4" /></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z" /></symbol>
+  <symbol id="i-file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></symbol>
+  <symbol id="i-clipboard-paste" viewBox="0 0 24 24"><path d="M12 14h8" /> <path d="M16 4h2a2 2 0 0 1 2 2v2.37" /> <path d="m17 17 3-3-3-3" /> <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37" /> <rect x="8" y="2" width="8" height="4" rx="1" /></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></symbol>
+  <symbol id="i-languages" viewBox="0 0 24 24"><path d="m5 8 6 6" /> <path d="m4 14 6-6 2-3" /> <path d="M2 5h12" /> <path d="M7 2h1" /> <path d="m22 22-5-10-5 10" /> <path d="M14 18h6" /></symbol>
+  <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3" /> <path d="M21 8V5a2 2 0 0 0-2-2h-3" /> <path d="M3 16v3a2 2 0 0 0 2 2h3" /> <path d="M16 21h3a2 2 0 0 0 2-2v-3" /></symbol>
+  <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3" /> <path d="M21 8h-3a2 2 0 0 1-2-2V3" /> <path d="M3 16h3a2 2 0 0 1 2 2v3" /> <path d="M16 21v-3a2 2 0 0 1 2-2h3" /></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></symbol>
+  <symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" /></symbol>
+  <symbol id="i-table-of-contents" viewBox="0 0 24 24"><path d="M16 5H3" /> <path d="M16 12H3" /> <path d="M16 19H3" /> <path d="M21 5h.01" /> <path d="M21 12h.01" /> <path d="M21 19h.01" /></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol>
+  <symbol id="i-command" viewBox="0 0 24 24"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3" /></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" /></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></symbol>
+  <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+  <symbol id="i-corner-down-left" viewBox="0 0 24 24"><path d="M20 4v7a4 4 0 0 1-4 4H4" /> <path d="m9 10-5 5 5 5" /></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><path d="M10 8h.01" /> <path d="M12 12h.01" /> <path d="M14 8h.01" /> <path d="M16 12h.01" /> <path d="M18 8h.01" /> <path d="M6 8h.01" /> <path d="M7 16h10" /> <path d="M8 12h.01" /> <rect width="20" height="16" x="2" y="4" rx="2" /></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /> <path d="M19 12H5" /></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /> <path d="M20 2v4" /> <path d="M22 4h-4" /> <circle cx="4" cy="20" r="2" /></symbol>
+  <symbol id="i-panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M9 3v18" /></symbol>
+  <symbol id="i-type" viewBox="0 0 24 24"><path d="M12 4v16" /> <path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2" /> <path d="M9 20h6" /></symbol>
+</svg>
   <header class="topbar">
     <a href="#/" class="brand" title="Về thư viện">
       <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5c2.6-1 5.3-1 8 .6 2.7-1.6 5.4-1.6 8-.6v13c-2.6-1-5.3-1-8 .6-2.7-1.6-5.4-1.6-8-.6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 6.1v13" stroke="currentColor" stroke-width="1.6"/></svg>
@@ -94,21 +124,22 @@
   <main id="reader-view" class="view hidden">
     <div class="toolbar">
       <div class="group">
-        <button id="prev" class="icon" title="Trang trước (←)" aria-label="Trang trước">‹</button>
+        <button id="toc-btn" class="icon" title="Mục lục (M)" aria-label="Mục lục" aria-expanded="false" aria-controls="toc-drawer"><svg class="ic" aria-hidden="true"><use href="#i-table-of-contents"/></svg></button>
+        <button id="prev" class="icon" title="Trang trước (←)" aria-label="Trang trước"><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
         <span class="pager">Trang <input id="page-input" type="number" min="1"> / <span id="page-count">?</span></span>
-        <button id="next" class="icon" title="Trang sau (→)" aria-label="Trang sau">›</button>
-        <button id="bookmark" class="icon" title="Đánh dấu trang này">☆</button>
+        <button id="next" class="icon" title="Trang sau (→)" aria-label="Trang sau"><svg class="ic" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+        <button id="bookmark" class="icon" title="Đánh dấu trang này" aria-label="Đánh dấu trang này"><svg class="ic" aria-hidden="true"><use href="#i-bookmark"/></svg><svg class="ic" aria-hidden="true"><use href="#i-bookmark-check"/></svg></button>
       </div>
       <div class="group">
-        <button id="copy-prompt" class="primary" title="Sao chép đoạn đã chọn (hoặc các đoạn chưa dịch) kèm ngữ cảnh để dán vào Claude Duet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><span>Sao chép để dịch</span></button>
-        <button id="auto-translate" hidden title="Gửi đoạn đã chọn (hoặc các đoạn chưa dịch) kèm ngữ cảnh tới API và lưu bản dịch ngay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6l1-7z"/></svg><span>Dịch tự động</span></button>
-        <button id="copy-page" title="Sao chép chữ gốc của mọi đoạn trên trang, bỏ ảnh, biểu đồ và bảng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9.5A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M14 3.5V8h4M8.5 12h7M8.5 15h7M8.5 18h4"/></svg><span>Sao chép cả trang</span></button>
-        <button id="paste-reply"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7.5A2.5 2.5 0 0 0 5 7.5v11A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 16.5 5H15"/><rect x="9" y="3" width="6" height="4" rx="1.5"/><path d="m9.5 14 2 2 3.5-4"/></svg><span>Dán bản dịch</span></button>
+        <button id="copy-prompt" class="primary" title="Sao chép đoạn đã chọn (hoặc các đoạn chưa dịch) kèm ngữ cảnh để dán vào Claude Duet"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Sao chép để dịch</span></button>
+        <button id="auto-translate" hidden title="Gửi đoạn đã chọn (hoặc các đoạn chưa dịch) kèm ngữ cảnh tới API và lưu bản dịch ngay"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg><span>Dịch tự động</span></button>
+        <button id="copy-page" title="Sao chép chữ gốc của mọi đoạn trên trang, bỏ ảnh, biểu đồ và bảng"><svg class="ic" aria-hidden="true"><use href="#i-file-text"/></svg><span>Sao chép cả trang</span></button>
+        <button id="paste-reply"><svg class="ic" aria-hidden="true"><use href="#i-clipboard-paste"/></svg><span>Dán bản dịch</span></button>
         <span id="selection-info" class="muted small"></span>
       </div>
       <div class="group">
-        <label class="chip"><input type="checkbox" id="show-image"> Ảnh trang gốc</label>
-        <label class="chip"><input type="checkbox" id="hide-original"> Chỉ bản dịch</label>
+        <label class="chip" title="Hiện ảnh trang gốc bên cạnh"><input type="checkbox" id="show-image"><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg><span>Ảnh gốc</span></label>
+        <label class="chip" title="Ẩn chữ gốc, chỉ đọc bản dịch"><input type="checkbox" id="hide-original"><svg class="ic" aria-hidden="true"><use href="#i-languages"/></svg><span>Chỉ bản dịch</span></label>
         <div class="popover-wrap">
           <button id="reader-settings-btn" class="icon" title="Tùy chỉnh trang đọc: chủ đề, cỡ chữ, giãn dòng, khổ trang" aria-label="Tùy chỉnh trang đọc" aria-expanded="false" aria-controls="reader-panel"><span class="aa">Aa</span></button>
           <div id="reader-panel" class="reader-panel" hidden role="dialog" aria-label="Tùy chỉnh trang đọc">
@@ -155,12 +186,12 @@
             <p class="rp-foot muted small">Phím tắt: nhấn <kbd>?</kbd></p>
           </div>
         </div>
-        <button id="fullscreen" class="icon" title="Toàn màn hình (F)" aria-label="Toàn màn hình" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="fs-enter" d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><path class="fs-exit" d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20"/></svg></button>
+        <button id="fullscreen" class="icon" title="Toàn màn hình (F)" aria-label="Toàn màn hình" aria-pressed="false"><svg class="ic fs-enter" aria-hidden="true"><use href="#i-maximize"/></svg><svg class="ic fs-exit" aria-hidden="true"><use href="#i-minimize"/></svg></button>
       </div>
       <span class="spacer"></span>
       <div class="group">
-        <input id="search-input" type="search" placeholder="Tìm trong sách…">
-        <button id="open-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Cài đặt</span></button>
+        <label class="search-box"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="search-input" type="search" placeholder="Tìm trong sách…"><kbd class="search-kbd" title="Bảng lệnh nhanh">Ctrl K</kbd></label>
+        <button id="open-settings"><svg class="ic" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg><span>Cài đặt</span></button>
       </div>
     </div>
     <div id="search-results" class="card search-results hidden"></div>
@@ -169,13 +200,38 @@
       <div id="image-pane" class="image-pane hidden"><img id="page-image" alt="Trang gốc"></div>
       <div id="paragraphs" class="paragraphs"></div>
     </div>
+    <div class="scrubber" id="scrubber">
+      <div class="scrub-track" id="scrub-track" aria-hidden="true"><canvas id="scrub-map"></canvas><span class="scrub-fill" id="scrub-fill"></span></div>
+      <input id="scrub" type="range" min="1" value="1" aria-label="Kéo để chuyển trang">
+      <div class="scrub-tip" id="scrub-tip" hidden><b id="scrub-tip-page"></b><span id="scrub-tip-title"></span></div>
+      <div class="scrub-legend muted small"><span><i class="lg-done"></i>Đã dịch</span><span id="scrub-stats"></span></div>
+    </div>
     <nav class="page-nav" aria-label="Lật trang">
-      <button id="prev-bottom" class="nav-btn"><span aria-hidden="true">‹</span> Trang trước</button>
+      <button id="prev-bottom" class="nav-btn"><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>Trang trước</span></button>
       <span id="page-nav-label" class="muted small"></span>
-      <button id="next-bottom" class="nav-btn">Trang sau <span aria-hidden="true">›</span></button>
+      <button id="next-bottom" class="nav-btn"><span>Trang sau</span><svg class="ic" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
     </nav>
     <p class="muted small hint">Bấm vào đoạn để chọn, Shift + bấm để chọn liền nhiều đoạn. Bấm đúp vào bản dịch để sửa. Phím ← → để lật trang, F để đọc toàn màn hình, <kbd>?</kbd> để xem mọi phím tắt.</p>
   </main>
+
+  <!-- Ngăn mục lục -->
+  <aside id="toc-drawer" class="drawer" hidden aria-label="Mục lục">
+    <div class="drawer-head">
+      <h2>Mục lục</h2>
+      <button id="toc-close" class="icon ghost" aria-label="Đóng mục lục" title="Đóng (Esc)"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <label class="search-box drawer-search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="toc-filter" type="search" placeholder="Lọc chương, mục…"></label>
+    <div class="drawer-progress"><div class="meter"><span id="toc-meter"></span></div><span id="toc-meter-label" class="muted small"></span></div>
+    <ol id="toc-list" class="toc-list"></ol>
+  </aside>
+  <div id="drawer-scrim" class="scrim" hidden></div>
+
+  <!-- Bảng lệnh nhanh -->
+  <dialog id="palette" class="palette" aria-label="Bảng lệnh nhanh">
+    <div class="palette-input"><svg class="ic" aria-hidden="true"><use href="#i-command"/></svg><input id="palette-input" type="text" placeholder="Gõ số trang, tên chương hoặc lệnh…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+    <ul id="palette-list" class="palette-list" role="listbox"></ul>
+    <div class="palette-foot muted small"><span><kbd>↑</kbd><kbd>↓</kbd> chọn</span><span><kbd>Enter</kbd> mở</span></div>
+  </dialog>
 
   <!-- Bảng phím tắt -->
   <dialog id="shortcuts" class="shortcuts">
@@ -183,6 +239,8 @@
       <h2>Phím tắt</h2>
       <dl class="keys">
         <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Lật trang trước, trang sau</dd>
+        <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Bảng lệnh nhanh: tới trang, chương, đổi chủ đề</dd>
+        <dt><kbd>M</kbd></dt><dd>Mở, đóng mục lục</dd>
         <dt><kbd>F</kbd></dt><dd>Bật, tắt đọc toàn màn hình</dd>
         <dt><kbd>T</kbd></dt><dd>Đổi chủ đề: sáng, giấy, tối</dd>
         <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Chữ lớn hơn, nhỏ hơn</dd>

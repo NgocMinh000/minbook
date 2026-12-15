@@ -15,7 +15,11 @@ Nếu đặt khóa API của OpenAI trong `.env`, MinBook hiện thêm nút **D�
 - Xem song song bản gốc và bản dịch, hoặc **chỉ xem bản dịch**. Chỉnh cỡ chữ. Tự nhớ trang đang đọc.
 - **Đọc toàn màn hình**: bấm nút ⛶ trên thanh công cụ hoặc phím **F**. Thanh trên cùng ẩn đi, trang đọc chiếm hết bề ngang; thoát bằng **F**, **Esc** hoặc bấm lại nút. Trình duyệt không hỗ trợ toàn màn hình (vd. Safari trên iPhone) vẫn có bố cục rộng này.
 - **Tùy chỉnh trang đọc** (nút **Aa**): bốn chủ đề *Tự động* (theo máy), *Sáng*, *Giấy* (nền ngà dịu mắt) và *Tối*; cỡ chữ; chữ có chân hoặc không chân; giãn dòng gọn, vừa, thoáng; khổ trang hẹp, vừa, rộng. Lựa chọn được nhớ cho lần sau. Ở chế độ toàn màn hình, thanh công cụ tự thu lên khi cuộn xuống đọc và hiện lại khi cuộn lên.
-- **Phím tắt**: ← → lật trang, **F** toàn màn hình, **T** đổi chủ đề, **+ −** cỡ chữ, **Esc** bỏ chọn hoặc đóng bảng, **?** mở bảng phím tắt.
+- **Mục lục** (nút mục lục hoặc phím **M**): lấy từ mục lục có sẵn trong PDF, sách không có thì dựng từ các tiêu đề. Có ô lọc không phân biệt dấu, đánh dấu chương đang đọc và phần trăm đã dịch của từng chương. Màn hình rộng thì mục lục ghim bên trái.
+- **Thanh kéo trang**: kéo để nhảy nhanh tới trang bất kỳ, rê chuột để xem số trang và tên chương. Thanh tô xanh các trang đã dịch, vạch các chương và chấm các dấu trang.
+- **Bảng lệnh nhanh** (**Ctrl K** hoặc **⌘ K**): gõ số trang, tên chương hoặc lệnh như "tối", "giấy", "toàn màn hình", "dán bản dịch".
+- Biểu tượng dùng bộ [Lucide](https://lucide.dev) (giấy phép ISC, xem `static/vendor/LUCIDE-LICENSE`), nhúng sẵn trong trang nên chạy được không cần mạng.
+- **Phím tắt**: ← → lật trang, **F** toàn màn hình, **T** đổi chủ đề, **+ −** cỡ chữ, **Esc** bỏ chọn hoặc đóng bảng, **M** mục lục, **Ctrl K** lệnh nhanh, **?** mở bảng phím tắt.
 - **Dịch theo ngữ cảnh qua Claude Duet**:
   - Chọn một hoặc nhiều đoạn (bấm, Shift + bấm để chọn liền), hoặc không chọn gì để lấy mọi đoạn chưa dịch trên trang.
   - Lời nhắn gồm: thông tin sách (chuyên ngành, ngôn ngữ, văn phong), bảng thuật ngữ, 3 đoạn cuối trang trước (kèm bản dịch đã có), cả trang hiện tại, 2 đoạn đầu trang sau, và yêu cầu trả lời theo dạng `[số đoạn] bản dịch` để dán lại được.

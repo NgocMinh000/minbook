@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import mimetypes
 import shutil
 import tempfile
@@ -13,7 +14,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .books import detect_format, load_book, render_pdf_figure, render_pdf_page
+from .books import book_outline, detect_format, load_book, render_pdf_figure, render_pdf_page
 from .config import Settings, load_settings
 from .prompt import PromptRequest, build_prompt, parse_reply
 from .store import Store, text_key
@@ -128,6 +129,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         book["translated_pages"] = store.translated_pages(book_id)
         book["bookmarks"] = store.bookmarks(book_id)
         return book
+
+    @app.get("/api/books/{book_id}/toc")
+    def get_toc(book_id: str) -> list[dict]:
+        """Mục lục: bookmark của PDF, hoặc các tiêu đề nhận ra trong sách. Lưu lại sau lần đầu."""
+        book = _book(book_id)
+        cache = store.book_dir(book_id) / "toc.json"
+        if cache.is_file():
+            return json.loads(cache.read_text(encoding="utf-8"))
+        sources = sorted(store.book_dir(book_id).glob("source.*"))
+        entries = book_outline(sources[0] if sources else None, book["format"], store.pages(book_id))
+        entries = [e for e in entries if 1 <= e["page"] <= book["page_count"]]
+        cache.write_text(json.dumps(entries, ensure_ascii=False), encoding="utf-8")
+        return entries
 
     @app.patch("/api/books/{book_id}")
     def update_book(book_id: str, body: BookUpdate) -> dict:
